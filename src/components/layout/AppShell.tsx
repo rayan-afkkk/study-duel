@@ -1,7 +1,7 @@
 import { NavLink, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { BookX, CalendarDays, Home, Moon, Sun, Swords, User, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { BookX, CalendarDays, Home, Moon, PanelLeftClose, PanelLeftOpen, Sun, Swords, User, Users } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { setSettings, useSettings } from '@/lib/settings'
 import { useStats } from '@/hooks/useStats'
@@ -26,7 +26,40 @@ export function Logo({ className }: { className?: string }) {
   )
 }
 
+const SIDEBAR_KEY = 'studyduel:sidebarHidden'
+const readHidden = () => {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Laptop sidebar can be hidden (button or Ctrl/⌘+B); the choice is remembered. */
+function useSidebar() {
+  const [hidden, setHidden] = useState(readHidden)
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, hidden ? '1' : '0')
+    } catch {
+      /* storage blocked: still works for this visit */
+    }
+  }, [hidden])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setHidden((h) => !h)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return { hidden, toggle: () => setHidden((h) => !h) }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
+  const sidebar = useSidebar()
   const stats = useStats()
   const { theme } = useSettings()
   const { user } = useAuth()
@@ -34,8 +67,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       {/* Desktop sidebar (laptop-first) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r bg-background px-5 py-7 lg:flex">
-        <Logo />
+      <aside
+        aria-hidden={sidebar.hidden}
+        inert={sidebar.hidden}
+        className={cn(
+          'fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r bg-background px-5 py-7 transition-transform duration-300 ease-out lg:flex',
+          sidebar.hidden && '-translate-x-full',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <Logo />
+          <button
+            onClick={sidebar.toggle}
+            className="rounded-xl p-2 text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+            aria-label="Hide sidebar"
+            title="Hide sidebar (Ctrl+B)"
+          >
+            <PanelLeftClose className="h-5 w-5" />
+          </button>
+        </div>
         <nav className="mt-10 flex flex-col gap-1">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
@@ -95,13 +145,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
+      {/* Brings the hidden laptop sidebar back */}
+      <button
+        onClick={sidebar.toggle}
+        className={cn(
+          'fixed left-4 top-4 z-30 hidden items-center gap-2 rounded-2xl border bg-background/90 p-2.5 text-muted-foreground shadow-lg backdrop-blur transition hover:text-foreground lg:flex',
+          sidebar.hidden ? 'translate-x-0 opacity-100 delay-150' : 'pointer-events-none -translate-x-4 opacity-0',
+        )}
+        aria-label="Show sidebar"
+        title="Show sidebar (Ctrl+B)"
+        tabIndex={sidebar.hidden ? 0 : -1}
+        data-sidebar-open
+      >
+        <PanelLeftOpen className="h-5 w-5" />
+      </button>
+
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/85 px-4 py-3 backdrop-blur-xl lg:hidden">
         <Logo />
         {stats && <span className="chip-gold">🪙 {stats.totalXp}</span>}
       </header>
 
-      <main className="lg:pl-[264px]">
+      <main className={cn('transition-[padding] duration-300 ease-out', sidebar.hidden ? 'lg:pl-16' : 'lg:pl-[264px]')}>
         <div className="mx-auto w-full max-w-6xl px-4 pb-32 pt-6 md:px-8 lg:pb-12 lg:pt-10">{children}</div>
       </main>
 
