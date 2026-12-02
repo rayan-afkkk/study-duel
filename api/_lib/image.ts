@@ -145,6 +145,8 @@ export function imageEngines(): Engine[] {
 
 /** credential (or credential+model) → time it may be used again */
 const resting = new Map<string, number>()
+/** provider → the most recent reason it failed (kept so later requests can still explain why it's resting) */
+const lastReason = new Map<string, string>()
 const LIMIT_REST_MS = 30 * 60_000
 const AUTH_REST_MS = 6 * 60 * 60_000
 const UNAVAILABLE_REST_MS = 60 * 60_000
@@ -186,6 +188,7 @@ export async function runImageRequest(body: unknown): Promise<{ status: number; 
         return { status: 200, body: { ok: true, mimeType: r.mimeType, data: r.data, model: name, ms: Date.now() - started } }
       }
       attempts.push({ model: name, key: cred.label, error: r.error })
+      lastReason.set(e.provider, `${e.model}: ${r.error}`)
       console.warn(`[image] ${name} ${cred.label} → ${r.error}`)
       if (r.kind === 'blocked') return fail(attempts, 'The picture was blocked by the safety filter. Try "New picture".')
       if (r.kind === 'limit') resting.set(limitKey, Date.now() + LIMIT_REST_MS)
@@ -197,8 +200,22 @@ export async function runImageRequest(body: unknown): Promise<{ status: number; 
       }
     }
   }
-  return fail(attempts, 'No image model is available right now (all Cloudflare and Gemini limits reached).')
+  return fail(attempts, `No image model is available right now. ${explain(engines)}`)
 }
+
+/** One plain line per provider saying why it couldn't draw. */
+function explain(engines: Engine[]) {
+  const why = (provider: 'cloudflare' | 'gemini', label: string, missing: string) => {
+    if (!engines.some((e) => e.provider === provider)) return `${label}: not set up (${missing}).`
+    const reason = lastReason.get(provider)
+    return `${label}: ${reason ? short(reason) : 'resting after an earlier error'}.`
+  }
+  return [
+    why('cloudflare', 'Cloudflare', 'add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKENS in Vercel, then redeploy'),
+    why('gemini', 'Gemini', 'no GEMINI_API_KEYS'),
+  ].join(' ')
+}
+const short = (s: string) => s.replace(/\s+/g, ' ').slice(0, 260)
 
 function fail(attempts: Attempt[], error: string): { status: number; body: ImageResponse } {
   return { status: 502, body: { ok: false, error, attempts } }

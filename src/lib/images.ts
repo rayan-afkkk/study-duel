@@ -141,7 +141,7 @@ export function getImage(docId: string, prompt: string, variant = 0, onWait?: (u
         const msg = (e as Error).message
         console.warn('[images] server image failed, using free fallback:', msg)
         setServerProblem(msg)
-        if (/no image model|no image api keys|limits reached/i.test(msg)) serverDownUntil = Date.now() + 10 * 60_000
+        if (/no image model|no image api keys/i.test(msg)) serverDownUntil = Date.now() + 3 * 60_000
       }
     }
     if (!row) {
