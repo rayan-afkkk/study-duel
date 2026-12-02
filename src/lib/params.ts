@@ -27,6 +27,7 @@ export const P = {
   }),
   pickSimulation: () => ({ v: 1 }),
   experiment: (s: S) => ({ language: s.language, v: 1 }),
+  visual: (s: S) => ({ language: s.language, count: 5, v: 1 }),
 }
 
 export const DEFAULT_SETTINGS: S = { language: 'en', difficulty: 'medium', mode: 'concept' }

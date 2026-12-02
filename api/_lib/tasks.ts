@@ -236,6 +236,26 @@ Always give "title", "goal" (what the student will discover) and "background" (2
 "simulationId": if one of these built-in animations truly matches the chapter, give its id, else null: ${JSON.stringify(p.simulations ?? [])}.`,
     }),
   },
+  visual: {
+    temperature: 0.5,
+    usesContext: true,
+    build: (p) => ({
+      system: `${TEACHER}\nYou are also an award-winning illustrator who explains ideas with pictures, like a great illustrated textbook.`,
+      user: `Turn THIS chapter into a visual explanation: ${n(p.count, 5)} picture panels that, looked at in order, teach the chapter's main ideas
+like an illustrated storybook. Each panel shows ONE idea concretely, so a student understands it just by looking.
+For each panel give:
+- "heading": the idea in at most 8 words.
+- "caption": 2–3 short sentences that explain the idea by pointing at what the picture shows ("See how the ball…").
+- "page": the source page number of this idea.
+- "prompt": an ENGLISH prompt for an AI image generator (always English, whatever the language rule says). Describe ONE clear scene:
+  the objects, people and setting, what is happening, size/direction/motion made visible (e.g. "a big orange arrow pushing the cart to the right"),
+  and a Pakistani everyday setting where it fits (school, bazaar, cricket ground, kitchen). Use this style:
+  "flat vector educational illustration, bright friendly colours, simple clean shapes, soft shadows, plain light background, centered composition".
+  Never ask for diagrams that only work with written labels. ALWAYS end the prompt with: "no text, no words, no letters, no numbers, no labels".
+Also give "title" (a catchy title for the storyboard) and "intro" (one sentence).
+${languageRule(p.language)} (heading, caption, title and intro follow this language rule; prompt is ALWAYS English.)`,
+    }),
+  },
   pickSimulation: {
     temperature: 0,
     usesContext: false,

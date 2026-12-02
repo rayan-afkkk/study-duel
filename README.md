@@ -55,6 +55,7 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 | --- | --- |
 | `GEMINI_API_KEYS` | Primary provider. Comma-separated keys from <https://aistudio.google.com/apikey>. Also used for **vision** (book-page OCR and handwriting grading). |
 | `GEMINI_MODELS` | Optional model fallback list, default `gemini-flash-latest,gemini-flash-lite-latest,gemini-3.5-flash` (the `-latest` aliases never retire) |
+| `GEMINI_IMAGE_MODELS` | Optional image models for the **Pictures** tab (`/api/image`), default `gemini-2.5-flash-image,gemini-3-pro-image-preview,gemini-2.0-flash-preview-image-generation`. If none is available on your keys, the browser falls back to the free, keyless [Pollinations](https://pollinations.ai) image API. |
 | `GROQ_API_KEYS` | Secondary provider. Comma-separated keys from <https://console.groq.com/keys> |
 | `GROQ_MODELS` | Optional, default `openai/gpt-oss-120b,llama-3.3-70b-versatile` |
 | `EXTRA_PROVIDER_BASE_URL` | Optional third provider: any OpenAI-compatible API (freellmapi, OpenRouter, Together…), e.g. `https://openrouter.ai/api/v1` |

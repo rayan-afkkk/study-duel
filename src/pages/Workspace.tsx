@@ -7,6 +7,7 @@ import {
   FileText,
   FlaskConical,
   Headphones,
+  ImageIcon,
   Layers,
   ListChecks,
   Map as MapIcon,
@@ -33,6 +34,7 @@ import { PodcastTab } from '@/features/PodcastTab'
 import { ExperimentsTab } from '@/features/ExperimentsTab'
 import { GuessPaperTab } from '@/features/GuessPaperTab'
 import { ArenaTab } from '@/features/ArenaTab'
+import { VisualTab } from '@/features/VisualTab'
 import { ShareToGroupDialog } from '@/components/ShareToGroupDialog'
 import { useDocViewer } from '@/components/DocViewer'
 import { cn } from '@/lib/utils'
@@ -41,6 +43,7 @@ import { seedDemoExtras } from '@/lib/demo'
 
 const TABS = [
   { id: 'explain', label: 'Explanation', icon: BookOpenText, C: ExplanationTab },
+  { id: 'pictures', label: 'Pictures', icon: ImageIcon, C: VisualTab },
   { id: 'summary', label: 'Summary', icon: FileText, C: SummaryTab },
   { id: 'flashcards', label: 'Flashcards', icon: Layers, C: FlashcardsTab },
   { id: 'mcqs', label: 'MCQs', icon: ListChecks, C: McqTab },

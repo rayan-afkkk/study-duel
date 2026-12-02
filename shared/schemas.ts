@@ -23,6 +23,7 @@ export const TASKS = [
   'ocr',
   'pickSimulation',
   'experiment',
+  'visual',
 ] as const
 export type AiTask = (typeof TASKS)[number]
 
@@ -174,6 +175,15 @@ export const ExperimentSchema = z.object({
   visual: z.object({ type: z.string(), output: z.string(), max: z.coerce.number().nullish(), label: z.string().nullish() }).nullish(),
 })
 
+/** A chapter explained as a short illustrated storyboard: each panel = one AI image + a caption. */
+export const VisualSchema = z.object({
+  title: str,
+  intro: z.string().default(''),
+  panels: z
+    .array(z.object({ heading: str, caption: str, prompt: str, page }))
+    .min(2),
+})
+
 export const PickSimulationSchema = z.object({ simulationId: str, reason: z.string().default('') })
 
 export const SCHEMAS = {
@@ -191,6 +201,7 @@ export const SCHEMAS = {
   ocr: OcrSchema,
   pickSimulation: PickSimulationSchema,
   experiment: ExperimentSchema,
+  visual: VisualSchema,
 } satisfies Record<AiTask, z.ZodTypeAny>
 
 export type ExplainData = z.infer<typeof ExplainSchema>
@@ -209,6 +220,8 @@ export type ExplainBackData = z.infer<typeof ExplainBackSchema>
 export type OcrData = z.infer<typeof OcrSchema>
 export type PickSimulationData = z.infer<typeof PickSimulationSchema>
 export type ExperimentData = z.infer<typeof ExperimentSchema>
+export type VisualData = z.infer<typeof VisualSchema>
+export type VisualPanel = VisualData['panels'][number]
 
 export interface TaskDataMap {
   explain: ExplainData
@@ -225,6 +238,7 @@ export interface TaskDataMap {
   ocr: OcrData
   pickSimulation: PickSimulationData
   experiment: ExperimentData
+  visual: VisualData
 }
 
 export type Language = 'en' | 'ur' | 'roman'
@@ -235,6 +249,14 @@ export interface AiImage {
   mimeType: string
   data: string // base64 without data: prefix
 }
+
+/** POST /api/image: one picture for one storyboard panel. */
+export interface ImageRequest {
+  prompt: string
+}
+export type ImageResponse =
+  | { ok: true; mimeType: string; data: string; model: string; ms: number }
+  | { ok: false; error: string; attempts?: { model: string; key: string; error: string }[] }
 
 /** Request body for POST /api/ai */
 export interface AiRequest {

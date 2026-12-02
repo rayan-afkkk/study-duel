@@ -1,0 +1,101 @@
+/**
+ * Illustrations for "Picture it" storyboards.
+ * 1) /api/image (Gemini image models on the server keys)  2) fallback: Pollinations, a free keyless image API.
+ * Every picture is saved in IndexedDB, so a refresh never regenerates it.
+ */
+import type { ImageResponse } from '@shared/schemas'
+import { db } from './db'
+import { hash } from './utils'
+
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '')
+
+export const imageKey = (docId: string, prompt: string) => `img:${docId}:${hash(prompt)}`
+
+/** After the server says it has no image model, skip straight to the fallback for a while. */
+let serverDownUntil = 0
+
+async function fromServer(prompt: string): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/api/image`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+  })
+  let json: ImageResponse
+  try {
+    json = await res.json()
+  } catch {
+    throw new Error(`image server returned ${res.status}`)
+  }
+  if (!json.ok) throw new Error(json.error)
+  const bytes = Uint8Array.from(atob(json.data), (c) => c.charCodeAt(0))
+  return new Blob([bytes], { type: json.mimeType })
+}
+
+const pollinationsUrl = (prompt: string, seed: number) =>
+  `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=768&nologo=true&seed=${seed}&model=flux`
+
+/** Loads the picture so we know it really exists (an <img> works even where fetch() is blocked by CORS). */
+const probe = (url: string, ms = 90_000) =>
+  new Promise<void>((resolve, reject) => {
+    const img = new Image()
+    const t = setTimeout(() => reject(new Error('The free image service took too long.')), ms)
+    img.onload = () => {
+      clearTimeout(t)
+      resolve()
+    }
+    img.onerror = () => {
+      clearTimeout(t)
+      reject(new Error('The free image service is busy. Try again in a minute.'))
+    }
+    img.src = url
+  })
+
+async function fromPollinations(prompt: string, seed: number): Promise<{ blob?: Blob; url?: string }> {
+  const url = pollinationsUrl(prompt, seed)
+  try {
+    const res = await fetch(url)
+    if (res.ok && (res.headers.get('content-type') ?? '').startsWith('image/')) return { blob: await res.blob() }
+  } catch {
+    /* CORS or network: fall through to <img> loading */
+  }
+  await probe(url)
+  return { url }
+}
+
+const inflight = new Map<string, Promise<string>>()
+
+/**
+ * Returns an object URL / URL for the picture, generating and saving it if needed.
+ * `variant` > 0 draws a fresh take and replaces the saved picture.
+ */
+export function getImage(docId: string, prompt: string, variant = 0): Promise<string> {
+  const key = imageKey(docId, prompt)
+  const running = inflight.get(key)
+  if (running) return running
+  const p = (async () => {
+    if (variant === 0) {
+      const saved = await db.images.get(key)
+      if (saved?.blob) return URL.createObjectURL(saved.blob)
+      if (saved?.url) return saved.url
+    }
+
+    const seed = parseInt(hash(prompt + '|' + variant).slice(-6), 36) % 1_000_000
+    // a different variant asks for a fresh take on the same scene
+    const full = variant ? `${prompt} (alternative take #${variant + 1})` : prompt
+    let row: { blob?: Blob; url?: string; source: string } | null = null
+    if (Date.now() > serverDownUntil) {
+      try {
+        row = { blob: await fromServer(full), source: 'gemini' }
+      } catch (e) {
+        console.warn('[images] server image failed, using free fallback:', (e as Error).message)
+        if (/no image model|No GEMINI|not available/i.test((e as Error).message)) serverDownUntil = Date.now() + 10 * 60_000
+      }
+    }
+    if (!row) row = { ...(await fromPollinations(full, seed)), source: 'pollinations' }
+    await db.images.put({ key, docId, ...row, createdAt: Date.now() })
+    return row.blob ? URL.createObjectURL(row.blob) : row.url!
+  })()
+  inflight.set(key, p)
+  p.finally(() => inflight.delete(key)).catch(() => {})
+  return p
+}

@@ -90,6 +90,17 @@ export interface XpEvent {
   createdAt: number
 }
 
+/** A generated illustration for a "Picture it" panel, kept so it never has to be generated twice. */
+export interface StoredImage {
+  key: string
+  docId: string
+  blob?: Blob
+  /** when the browser couldn't download the image (CORS), we keep its URL instead */
+  url?: string
+  source: string
+  createdAt: number
+}
+
 export interface Meta {
   key: string
   value: unknown
@@ -105,6 +116,7 @@ export const db = new Dexie('studyduel') as Dexie & {
   plans: EntityTable<PlanEntry, 'docId'>
   xp: EntityTable<XpEvent, 'id'>
   meta: EntityTable<Meta, 'key'>
+  images: EntityTable<StoredImage, 'key'>
 }
 
 db.version(1).stores({
@@ -118,6 +130,7 @@ db.version(1).stores({
   xp: '++id, createdAt',
   meta: 'key',
 })
+db.version(2).stores({ images: 'key, docId' })
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const row = await db.meta.get(key)
@@ -126,7 +139,7 @@ export async function getMeta<T>(key: string, fallback: T): Promise<T> {
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })
 
 export async function deleteDocument(id: string) {
-  await db.transaction('rw', [db.documents, db.chunks, db.aiCache, db.cards, db.attempts, db.mistakes, db.plans], async () => {
+  await db.transaction('rw', [db.documents, db.chunks, db.aiCache, db.cards, db.attempts, db.mistakes, db.plans, db.images], async () => {
     await db.documents.delete(id)
     await db.chunks.where('docId').equals(id).delete()
     await db.aiCache.where('docId').equals(id).delete()
@@ -134,6 +147,7 @@ export async function deleteDocument(id: string) {
     await db.attempts.where('docId').equals(id).delete()
     await db.mistakes.where('docId').equals(id).delete()
     await db.plans.delete(id)
+    await db.images.where('docId').equals(id).delete()
   })
 }
 
