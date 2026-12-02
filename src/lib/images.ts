@@ -14,6 +14,55 @@ export const imageKey = (docId: string, prompt: string) => `img:${docId}:${hash(
 /** After the server says it has no image model, skip straight to the fallback for a while. */
 let serverDownUntil = 0
 
+/** Why the server couldn't draw (shown in the UI so problems like missing keys are visible). */
+let serverProblem: string | undefined
+const listeners = new Set<() => void>()
+export const getServerProblem = () => serverProblem
+export function onServerProblem(fn: () => void) {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+function setServerProblem(p: string | undefined) {
+  serverProblem = p
+  listeners.forEach((f) => f())
+}
+
+/**
+ * The free service allows ONE anonymous picture every ~45 s per network; asking faster returns a
+ * "Free limit reached" placeholder image. So requests are spaced out (across tabs too) and queued.
+ */
+const FREE_GAP_MS = 47_000
+const FREE_KEY = 'studyduel:freeImageAt'
+let freeChain: Promise<void> = Promise.resolve()
+const lastFree = () => {
+  try {
+    return Number(localStorage.getItem(FREE_KEY) ?? 0)
+  } catch {
+    return 0
+  }
+}
+function waitFreeTurn(onWait?: (until: number) => void) {
+  const turn = freeChain.then(async () => {
+    const until = lastFree() + FREE_GAP_MS
+    if (until > Date.now()) {
+      onWait?.(until)
+      await new Promise((r) => setTimeout(r, until - Date.now()))
+    }
+    try {
+      localStorage.setItem(FREE_KEY, String(Date.now()))
+    } catch {
+      /* storage blocked: spacing still works inside this tab via the chain */
+    }
+  })
+  freeChain = turn.then(
+    () => new Promise((r) => setTimeout(r, 0)),
+    () => {},
+  )
+  return turn
+}
+
 async function fromServer(prompt: string): Promise<{ blob: Blob; model: string }> {
   const res = await fetch(`${API_BASE}/api/image`, {
     method: 'POST',
@@ -68,7 +117,7 @@ const inflight = new Map<string, Promise<string>>()
  * Returns an object URL / URL for the picture, generating and saving it if needed.
  * `variant` > 0 draws a fresh take and replaces the saved picture.
  */
-export function getImage(docId: string, prompt: string, variant = 0): Promise<string> {
+export function getImage(docId: string, prompt: string, variant = 0, onWait?: (until: number) => void): Promise<string> {
   const key = imageKey(docId, prompt)
   const running = inflight.get(key)
   if (running) return running
@@ -87,12 +136,18 @@ export function getImage(docId: string, prompt: string, variant = 0): Promise<st
       try {
         const r = await fromServer(full)
         row = { blob: r.blob, source: r.model }
+        setServerProblem(undefined)
       } catch (e) {
-        console.warn('[images] server image failed, using free fallback:', (e as Error).message)
-        if (/no image model|no image api keys|limits reached/i.test((e as Error).message)) serverDownUntil = Date.now() + 10 * 60_000
+        const msg = (e as Error).message
+        console.warn('[images] server image failed, using free fallback:', msg)
+        setServerProblem(msg)
+        if (/no image model|no image api keys|limits reached/i.test(msg)) serverDownUntil = Date.now() + 10 * 60_000
       }
     }
-    if (!row) row = { ...(await fromPollinations(full, seed)), source: 'pollinations' }
+    if (!row) {
+      await waitFreeTurn(onWait)
+      row = { ...(await fromPollinations(full, seed)), source: 'pollinations' }
+    }
     await db.images.put({ key, docId, ...row, createdAt: Date.now() })
     return row.blob ? URL.createObjectURL(row.blob) : row.url!
   })()

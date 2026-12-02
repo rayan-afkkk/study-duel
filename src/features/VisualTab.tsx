@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Download, ImageIcon, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, ImageIcon, Info, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
 import type { StudyDoc } from '@/lib/db'
 import type { VisualPanel } from '@shared/schemas'
 import { useAiTask } from '@/hooks/useAiTask'
 import { useSettings } from '@/lib/settings'
 import { P } from '@/lib/params'
-import { getImage } from '@/lib/images'
+import { getImage, getServerProblem, onServerProblem } from '@/lib/images'
 import { AsyncState, GenerateCTA } from '@/components/AsyncState'
 import { PageBadge } from '@/components/DocViewer'
 import { Inline } from '@/components/RichText'
@@ -15,7 +15,7 @@ import { useReadAloud } from '@/hooks/useReadAloud'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-type Pic = { status: 'waiting' | 'drawing' | 'done' | 'error'; url?: string; error?: string; variant: number }
+type Pic = { status: 'waiting' | 'drawing' | 'done' | 'error'; url?: string; error?: string; variant: number; waitUntil?: number }
 
 /** Draws the panels one at a time (kind to free rate limits), loading saved pictures instantly. */
 function usePictures(docId: string, panels: VisualPanel[] | undefined) {
@@ -38,12 +38,12 @@ function usePictures(docId: string, panels: VisualPanel[] | undefined) {
       const panel = panelsRef.current?.[i]
       if (!panel) continue
       const variant = picsRef.current[i]?.variant ?? 0
-      set(i, { status: 'drawing', error: undefined })
+      set(i, { status: 'drawing', error: undefined, waitUntil: undefined })
       try {
-        const url = await getImage(docId, panel.prompt, variant)
-        if (alive.current) set(i, { status: 'done', url })
+        const url = await getImage(docId, panel.prompt, variant, (until) => alive.current && set(i, { waitUntil: until }))
+        if (alive.current) set(i, { status: 'done', url, waitUntil: undefined })
       } catch (e) {
-        if (alive.current) set(i, { status: 'error', error: (e as Error).message })
+        if (alive.current) set(i, { status: 'error', error: (e as Error).message, waitUntil: undefined })
       }
     }
     busy.current = false
@@ -85,6 +85,8 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
   const sentences = useMemo(() => panels?.map((p) => `${p.heading}. ${p.caption}`) ?? [], [panels])
   const reader = useReadAloud(sentences, s.language)
   const done = pics.filter((p) => p.status === 'done').length
+  const [problem, setProblem] = useState(getServerProblem)
+  useEffect(() => onServerProblem(() => setProblem(getServerProblem())), [])
 
   return (
     <AsyncState
@@ -126,6 +128,16 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
               </div>
             )}
           </div>
+
+          {problem && (
+            <div className="flex items-start gap-3 rounded-2xl border border-gold/30 bg-gold-soft/40 p-4 text-sm" data-image-problem>
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+              <p>
+                <span className="font-semibold">Using the free backup image service</span>, so pictures come one every ~45 seconds. The main image
+                AI said: <span className="text-muted-foreground">{problem}</span>
+              </p>
+            </div>
+          )}
 
           <ReadAloudBar ctrl={reader} total={sentences.length} label="Listen to the picture story" />
 
@@ -195,7 +207,7 @@ function PanelImage({ pic, alt, wide, onZoom, onRetry }: { pic?: Pic; alt: strin
           <motion.div className="relative text-coral" animate={{ rotate: [0, -12, 12, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
             <ImageIcon className="h-8 w-8" />
           </motion.div>
-          <span className="relative">{pic?.status === 'drawing' ? 'Drawing…' : 'Waiting its turn…'}</span>
+          <span className="relative">{pic?.waitUntil ? <Countdown until={pic.waitUntil} /> : pic?.status === 'drawing' ? 'Drawing…' : 'Waiting its turn…'}</span>
         </div>
       )}
       {pic?.status === 'error' && (
@@ -208,6 +220,16 @@ function PanelImage({ pic, alt, wide, onZoom, onRetry }: { pic?: Pic; alt: strin
       )}
     </div>
   )
+}
+
+function Countdown({ until }: { until: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.ceil((until - now) / 1000))
+  return <>{s > 0 ? `Free image service: next picture in ${s}s` : 'Drawing…'}</>
 }
 
 function Lightbox({ panels, pics, index, urdu, onIndex, onClose }: { panels: VisualPanel[]; pics: Pic[]; index: number; urdu: boolean; onIndex: (i: number) => void; onClose: () => void }) {
