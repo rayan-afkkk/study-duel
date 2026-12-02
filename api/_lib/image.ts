@@ -1,104 +1,203 @@
 /**
- * Image generation for the "Picture it" storyboards. Uses the same Gemini keys as the text tasks with Google's
- * image models ("Nano Banana"). Tries every key for a model before moving to the next model.
- * If no model/key works the client falls back to a free keyless image service, so this endpoint failing is OK.
+ * Image generation for the "Picture it" storyboards. Fallback chain:
+ *   1. Cloudflare Workers AI (FLUX / SDXL) — every account/token, every model
+ *   2. Gemini image models ("Nano Banana") on the same GEMINI_API_KEYS as the text tasks
+ * When an account/key hits its limit it rests and the next one is tried. If nothing works the browser
+ * falls back to a free keyless image service, so this endpoint failing is OK.
  */
 import type { ImageResponse } from '../../shared/schemas.js'
 import { maskKey, splitKeys } from './providers.js'
 
-const DEFAULT_MODELS = ['gemini-2.5-flash-image', 'gemini-3-pro-image-preview', 'gemini-2.0-flash-preview-image-generation']
 const BUDGET_MS = 55_000
-const ATTEMPT_MS = 45_000
+const ATTEMPT_MS = 40_000
 const MAX_PROMPT = 2000
 
-// keys that hit a rate limit / quota rest for a while so we don't hammer them
-const cooldown = new Map<string, number>()
-const COOLDOWN_MS = 5 * 60_000
-// models that don't exist (404) or are paid-only on these keys are skipped for a while
-const deadModel = new Map<string, number>()
+const GEMINI_DEFAULT_MODELS = ['gemini-2.5-flash-image', 'gemini-3-pro-image-preview', 'gemini-2.0-flash-preview-image-generation']
+const CLOUDFLARE_DEFAULT_MODELS = ['@cf/black-forest-labs/flux-1-schnell', '@cf/bytedance/stable-diffusion-xl-lightning']
 
-const imageModels = () => {
-  const list = splitKeys(process.env.GEMINI_IMAGE_MODELS)
-  return list.length ? list : DEFAULT_MODELS
+type Cred = { id: string; label: string; key: string; account?: string }
+type Outcome =
+  | { ok: true; mimeType: string; data: string }
+  /** kind: 'limit' → rest this credential; 'auth' → credential is broken; 'model' → try next model; 'blocked' → stop */
+  | { ok: false; kind: 'limit' | 'auth' | 'model' | 'unavailable' | 'blocked'; error: string }
+
+interface Engine {
+  provider: 'cloudflare' | 'gemini'
+  model: string
+  creds: Cred[]
+  call(cred: Cred, prompt: string, signal: AbortSignal): Promise<Outcome>
 }
+
+// ---------------------------------------------------------------- credentials
+
+const list = (name: string, fallback: string[] = []) => {
+  const v = splitKeys(process.env[name])
+  return v.length ? v : fallback
+}
+
+/** CLOUDFLARE_ACCOUNTS="accountId:token,accountId:token" and/or CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKENS (or _TOKEN). */
+function cloudflareCreds(): Cred[] {
+  const out: Cred[] = []
+  for (const pair of list('CLOUDFLARE_ACCOUNTS')) {
+    const [account, token] = pair.split(':').map((s) => s.trim())
+    if (account && token) out.push({ id: `cf:${account}:${token}`, label: `cf ${account.slice(0, 6)} ${maskKey(token)}`, key: token, account })
+  }
+  const account = (process.env.CLOUDFLARE_ACCOUNT_ID ?? '').trim()
+  if (account)
+    for (const token of [...list('CLOUDFLARE_API_TOKENS'), ...list('CLOUDFLARE_API_TOKEN')])
+      out.push({ id: `cf:${account}:${token}`, label: `cf ${account.slice(0, 6)} ${maskKey(token)}`, key: token, account })
+  return out.filter((c, i) => out.findIndex((x) => x.id === c.id) === i)
+}
+
+const geminiCreds = (): Cred[] => list('GEMINI_API_KEYS').map((k) => ({ id: `gm:${k}`, label: `gemini ${maskKey(k)}`, key: k }))
+
+// ---------------------------------------------------------------- providers
+
+function cloudflare(model: string, creds: Cred[]): Engine {
+  return {
+    provider: 'cloudflare',
+    model,
+    creds,
+    async call(cred, prompt, signal) {
+      const flux = /flux/i.test(model)
+      const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cred.account!)}/ai/run/${model}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${cred.key}` },
+        body: JSON.stringify(flux ? { prompt, steps: 6 } : { prompt, width: 1024, height: 768, num_steps: 8 }),
+        signal,
+      })
+      const type = res.headers.get('content-type') ?? ''
+      // SDXL models answer with the raw image bytes
+      if (res.ok && type.startsWith('image/')) return { ok: true, mimeType: type.split(';')[0], data: Buffer.from(await res.arrayBuffer()).toString('base64') }
+      const text = await res.text()
+      if (res.ok) {
+        try {
+          const img = JSON.parse(text)?.result?.image
+          if (img) return { ok: true, mimeType: 'image/jpeg', data: String(img) }
+        } catch {
+          /* fall through */
+        }
+        return { ok: false, kind: 'model', error: `no image in response: ${text.slice(0, 160)}` }
+      }
+      const err = `HTTP ${res.status}: ${text.slice(0, 220)}`
+      // 4006 = daily free allocation of neurons used up; 429 = rate limited
+      if (res.status === 429 || /4006|neurons|allocation|rate.?limit|capacity/i.test(text)) return { ok: false, kind: 'limit', error: err }
+      if (res.status === 401 || res.status === 403 || /authenticat|10000/i.test(text)) return { ok: false, kind: 'auth', error: err }
+      if (/nsfw|flagged|safety/i.test(text)) return { ok: false, kind: 'blocked', error: err }
+      if (res.status === 404 || /no such model|not found/i.test(text)) return { ok: false, kind: 'unavailable', error: err }
+      return { ok: false, kind: 'model', error: err }
+    },
+  }
+}
+
+function gemini(model: string, creds: Cred[]): Engine {
+  return {
+    provider: 'gemini',
+    model,
+    creds,
+    async call(cred, prompt, signal) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': cred.key },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+        }),
+        signal,
+      })
+      const text = await res.text()
+      if (!res.ok) {
+        const err = `HTTP ${res.status}: ${text.slice(0, 220)}`
+        // quota "limit: 0" means this model isn't on this key's (free) plan at all
+        if (res.status === 404 || /limit:\s*0\b|not found|not supported|only available/i.test(text)) return { ok: false, kind: 'unavailable', error: err }
+        if (res.status === 429 || /quota|exhausted|rate/i.test(text)) return { ok: false, kind: 'limit', error: err }
+        if (res.status === 401 || res.status === 403 || /API key not valid/i.test(text)) return { ok: false, kind: 'auth', error: err }
+        if (res.status === 400 && /safety|blocked/i.test(text)) return { ok: false, kind: 'blocked', error: err }
+        return { ok: false, kind: 'model', error: err }
+      }
+      let data: any
+      try {
+        data = JSON.parse(text)
+      } catch {
+        return { ok: false, kind: 'model', error: 'non-JSON response' }
+      }
+      const parts: any[] = data?.candidates?.[0]?.content?.parts ?? []
+      const inline = parts.map((p) => p?.inlineData ?? p?.inline_data).find((x) => x?.data)
+      if (!inline) {
+        const reason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || 'no image returned'
+        return { ok: false, kind: 'model', error: `no image (${reason})` }
+      }
+      return { ok: true, mimeType: String(inline.mimeType ?? inline.mime_type ?? 'image/png'), data: String(inline.data) }
+    },
+  }
+}
+
+export function imageEngines(): Engine[] {
+  const cf = cloudflareCreds()
+  const gm = geminiCreds()
+  return [
+    ...list('CLOUDFLARE_IMAGE_MODELS', CLOUDFLARE_DEFAULT_MODELS).map((m) => cloudflare(m, cf)),
+    ...list('GEMINI_IMAGE_MODELS', GEMINI_DEFAULT_MODELS).map((m) => gemini(m, gm)),
+  ].filter((e) => e.creds.length > 0)
+}
+
+// ---------------------------------------------------------------- runner
+
+/** credential (or credential+model) → time it may be used again */
+const resting = new Map<string, number>()
+const LIMIT_REST_MS = 30 * 60_000
+const AUTH_REST_MS = 6 * 60 * 60_000
+const UNAVAILABLE_REST_MS = 60 * 60_000
 
 type Attempt = { model: string; key: string; error: string }
-
-async function callModel(model: string, key: string, prompt: string, signal: AbortSignal) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
-    }),
-    signal,
-  })
-  const text = await res.text()
-  if (!res.ok) return { error: `HTTP ${res.status}: ${text.slice(0, 200)}`, status: res.status, body: text }
-  let data: any
-  try {
-    data = JSON.parse(text)
-  } catch {
-    return { error: 'non-JSON response', status: 502, body: '' }
-  }
-  const parts: any[] = data?.candidates?.[0]?.content?.parts ?? []
-  const img = parts.find((p) => p?.inlineData?.data || p?.inline_data?.data)
-  const inline = img?.inlineData ?? img?.inline_data
-  if (!inline) {
-    const reason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || 'no image returned'
-    return { error: `no image (${reason})`, status: 422, body: '' }
-  }
-  return { mimeType: String(inline.mimeType ?? inline.mime_type ?? 'image/png'), data: String(inline.data) }
-}
 
 export async function runImageRequest(body: unknown): Promise<{ status: number; body: ImageResponse }> {
   const prompt = typeof (body as { prompt?: unknown })?.prompt === 'string' ? (body as { prompt: string }).prompt.trim().slice(0, MAX_PROMPT) : ''
   if (!prompt) return { status: 400, body: { ok: false, error: 'Missing "prompt".' } }
-  const keys = splitKeys(process.env.GEMINI_API_KEYS)
-  if (!keys.length) return { status: 503, body: { ok: false, error: 'No GEMINI_API_KEYS configured for image generation.' } }
+  const engines = imageEngines()
+  if (!engines.length) return { status: 503, body: { ok: false, error: 'No image API keys configured (Cloudflare or Gemini).' } }
 
   const started = Date.now()
   const attempts: Attempt[] = []
-  const now = Date.now()
-  const ordered = [...keys].sort((a, b) => (cooldown.get(a) ?? 0) - (cooldown.get(b) ?? 0))
+  const free = (k: string) => (resting.get(k) ?? 0) <= Date.now()
 
-  for (const model of imageModels()) {
-    if ((deadModel.get(model) ?? 0) > now) continue
-    let modelUnavailable = 0
-    for (const key of ordered) {
-      if ((cooldown.get(key + model) ?? 0) > Date.now()) continue
+  for (const e of engines) {
+    const name = `${e.provider}/${e.model}`
+    if (!free(name)) continue
+    let unavailable = 0
+    for (const cred of e.creds) {
+      // a Cloudflare limit is per account (all models share the neurons); a Gemini quota is per key+model
+      const limitKey = e.provider === 'cloudflare' ? cred.id : `${cred.id}|${e.model}`
+      if (!free(cred.id) || !free(limitKey)) continue
       const left = BUDGET_MS - (Date.now() - started)
       if (left < 3000) return fail(attempts, 'Ran out of time generating the picture.')
       const ctrl = new AbortController()
       const timer = setTimeout(() => ctrl.abort(), Math.min(ATTEMPT_MS, left))
+      let r: Outcome
       try {
-        const r = await callModel(model, key, prompt, ctrl.signal)
-        if ('data' in r) {
-          console.log(`[image] ok ${model} key ${maskKey(key)} ${Date.now() - started}ms`)
-          return { status: 200, body: { ok: true, mimeType: r.mimeType ?? 'image/png', data: r.data!, model, ms: Date.now() - started } }
-        }
-        attempts.push({ model, key: maskKey(key), error: r.error })
-        console.warn(`[image] ${model} key ${maskKey(key)} → ${r.error}`)
-        // quota "limit: 0" means this model isn't on this key's (free) plan at all
-        if (r.status === 404 || /limit:\s*0\b|not found|not supported|only available/i.test(r.body)) modelUnavailable++
-        else if (r.status === 429 || /quota|exhausted|rate/i.test(r.body)) cooldown.set(key + model, Date.now() + COOLDOWN_MS)
-        else if (r.status === 400 && /safety|blocked/i.test(r.body)) return fail(attempts, 'The picture was blocked by the safety filter.')
-        else if (r.status >= 500 || r.status === 422) break // model-level problem: other keys won't help
-      } catch (e) {
-        attempts.push({ model, key: maskKey(key), error: (e as Error).name === 'AbortError' ? 'timeout' : (e as Error).message })
-        break
+        r = await e.call(cred, prompt, ctrl.signal)
+      } catch (err) {
+        r = { ok: false, kind: 'model', error: (err as Error).name === 'AbortError' ? 'timeout' : (err as Error).message }
       } finally {
         clearTimeout(timer)
       }
-      // two keys agreeing the model is unavailable is enough — skip it for a while
-      if (modelUnavailable >= 2 || modelUnavailable === keys.length) {
-        deadModel.set(model, Date.now() + 30 * 60_000)
+      if (r.ok) {
+        console.log(`[image] ok ${name} ${cred.label} ${Date.now() - started}ms`)
+        return { status: 200, body: { ok: true, mimeType: r.mimeType, data: r.data, model: name, ms: Date.now() - started } }
+      }
+      attempts.push({ model: name, key: cred.label, error: r.error })
+      console.warn(`[image] ${name} ${cred.label} → ${r.error}`)
+      if (r.kind === 'blocked') return fail(attempts, 'The picture was blocked by the safety filter. Try "New picture".')
+      if (r.kind === 'limit') resting.set(limitKey, Date.now() + LIMIT_REST_MS)
+      else if (r.kind === 'auth') resting.set(cred.id, Date.now() + AUTH_REST_MS)
+      else if (r.kind === 'model') break // overloaded/timeout: other credentials won't help this model
+      else if (r.kind === 'unavailable' && ++unavailable >= Math.min(2, e.creds.length)) {
+        resting.set(name, Date.now() + UNAVAILABLE_REST_MS)
         break
       }
     }
   }
-  return fail(attempts, 'No image model is available on these Gemini keys right now.')
+  return fail(attempts, 'No image model is available right now (all Cloudflare and Gemini limits reached).')
 }
 
 function fail(attempts: Attempt[], error: string): { status: number; body: ImageResponse } {

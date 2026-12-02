@@ -1,6 +1,6 @@
 /**
  * Illustrations for "Picture it" storyboards.
- * 1) /api/image (Gemini image models on the server keys)  2) fallback: Pollinations, a free keyless image API.
+ * 1) /api/image (server: Cloudflare Workers AI, then Gemini image models)  2) fallback: Pollinations, a free keyless image API.
  * Every picture is saved in IndexedDB, so a refresh never regenerates it.
  */
 import type { ImageResponse } from '@shared/schemas'
@@ -14,7 +14,7 @@ export const imageKey = (docId: string, prompt: string) => `img:${docId}:${hash(
 /** After the server says it has no image model, skip straight to the fallback for a while. */
 let serverDownUntil = 0
 
-async function fromServer(prompt: string): Promise<Blob> {
+async function fromServer(prompt: string): Promise<{ blob: Blob; model: string }> {
   const res = await fetch(`${API_BASE}/api/image`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -28,7 +28,7 @@ async function fromServer(prompt: string): Promise<Blob> {
   }
   if (!json.ok) throw new Error(json.error)
   const bytes = Uint8Array.from(atob(json.data), (c) => c.charCodeAt(0))
-  return new Blob([bytes], { type: json.mimeType })
+  return { blob: new Blob([bytes], { type: json.mimeType }), model: json.model }
 }
 
 const pollinationsUrl = (prompt: string, seed: number) =>
@@ -85,10 +85,11 @@ export function getImage(docId: string, prompt: string, variant = 0): Promise<st
     let row: { blob?: Blob; url?: string; source: string } | null = null
     if (Date.now() > serverDownUntil) {
       try {
-        row = { blob: await fromServer(full), source: 'gemini' }
+        const r = await fromServer(full)
+        row = { blob: r.blob, source: r.model }
       } catch (e) {
         console.warn('[images] server image failed, using free fallback:', (e as Error).message)
-        if (/no image model|No GEMINI|not available/i.test((e as Error).message)) serverDownUntil = Date.now() + 10 * 60_000
+        if (/no image model|no image api keys|limits reached/i.test((e as Error).message)) serverDownUntil = Date.now() + 10 * 60_000
       }
     }
     if (!row) row = { ...(await fromPollinations(full, seed)), source: 'pollinations' }
