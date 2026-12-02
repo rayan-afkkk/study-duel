@@ -32,7 +32,7 @@ export function ReadAloudBar({ ctrl, label, total, className }: { ctrl: ReturnTy
           <button
             key={s}
             onClick={() => ctrl.setRate(s)}
-            className={cn('rounded-full px-2.5 py-1 text-xs font-semibold transition', ctrl.rate === s ? 'bg-background text-foreground' : 'text-muted-foreground')}
+            className={cn('flex-1 rounded-full px-2.5 py-2 text-xs font-semibold transition md:flex-none md:py-1', ctrl.rate === s ? 'bg-background text-foreground' : 'text-muted-foreground')}
           >
             {s}×
           </button>

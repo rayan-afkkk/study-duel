@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ReactFlow, Background, Controls, Handle, Position, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -15,10 +15,11 @@ import { getCached } from '@/lib/aiClient'
 import { slug } from './ExplanationTab'
 import type { MindmapData } from '@shared/schemas'
 import { cn } from '@/lib/utils'
+import { useIsPhone } from '@/hooks/useMediaQuery'
 
 const BRANCH_COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC', '#6FCF97', '#B39DDB', '#F48FB1', '#4DD0E1']
 
-type MapNodeData = { label: string; color: string; depth: number; selected: boolean }
+type MapNodeData = { label: string; color: string; depth: number; selected: boolean; tree?: boolean }
 
 function MapNode({ data }: NodeProps<Node<MapNodeData>>) {
   const d = data
@@ -27,21 +28,52 @@ function MapNode({ data }: NodeProps<Node<MapNodeData>>) {
       className={cn(
         'cursor-pointer rounded-full border-2 px-4 py-2 text-center font-semibold shadow-lg transition-transform hover:scale-105',
         d.depth === 0 ? 'bg-primary px-6 py-4 font-serif text-2xl font-normal text-primary-foreground' : 'bg-card text-sm',
+        d.tree && 'text-left',
+        d.tree && d.depth === 0 && 'px-5 py-2.5 text-xl',
         d.depth === 2 && 'text-xs font-medium',
         d.selected && 'ring-4 ring-offset-2 ring-offset-background',
       )}
-      style={{ borderColor: d.depth === 0 ? 'transparent' : d.color, ['--tw-ring-color' as string]: d.color, maxWidth: d.depth === 0 ? 240 : 180 }}
+      style={{ borderColor: d.depth === 0 ? 'transparent' : d.color, ['--tw-ring-color' as string]: d.color, maxWidth: d.tree ? 280 - d.depth * 30 : d.depth === 0 ? 240 : 180 }}
     >
-      <Handle type="target" position={Position.Top} className="!opacity-0" />
+      <Handle type="target" position={d.tree ? Position.Left : Position.Top} className="!opacity-0" />
       {d.label}
-      <Handle type="source" position={Position.Bottom} className="!opacity-0" />
+      <Handle type="source" position={Position.Bottom} className="!opacity-0" style={d.tree ? { left: 18 } : undefined} />
     </div>
   )
 }
 
 const nodeTypes = { map: MapNode }
 
-function layout(data: MindmapData, selected?: string) {
+const ROW = 60
+
+/**
+ * Phones: an indented top-down tree (root, then each branch with its topics under it) that fits the
+ * screen width at full size, so labels stay readable and the page scrolls normally.
+ */
+function treeLayout(data: MindmapData, selected?: string) {
+  const { root, branches, byParent } = groups(data)
+  const nodes: Node<MapNodeData>[] = []
+  const edges: Edge[] = []
+  if (!root) return { nodes, edges, height: 0 }
+  let y = 0
+  nodes.push({ id: root.id, type: 'map', position: { x: 0, y }, data: { label: root.label, color: '#fff', depth: 0, selected: selected === root.id, tree: true } })
+  y += ROW + 18
+  branches.forEach((b, i) => {
+    const color = BRANCH_COLORS[i % BRANCH_COLORS.length]
+    nodes.push({ id: b.id, type: 'map', position: { x: 22, y }, data: { label: b.label, color, depth: 1, selected: selected === b.id, tree: true } })
+    edges.push({ id: `${root.id}-${b.id}`, source: root.id, target: b.id, type: 'smoothstep', style: { stroke: color, strokeWidth: 2.5 } })
+    y += ROW
+    for (const k of byParent.get(b.id) ?? []) {
+      nodes.push({ id: k.id, type: 'map', position: { x: 56, y }, data: { label: k.label, color, depth: 2, selected: selected === k.id, tree: true } })
+      edges.push({ id: `${b.id}-${k.id}`, source: b.id, target: k.id, type: 'smoothstep', style: { stroke: color, strokeWidth: 1.5, opacity: 0.7 } })
+      y += ROW - 6
+    }
+    y += 10
+  })
+  return { nodes, edges, height: y }
+}
+
+function groups(data: MindmapData) {
   const byParent = new Map<string | null, MindmapData['nodes']>()
   const ids = new Set(data.nodes.map((n) => n.id))
   for (const n of data.nodes) {
@@ -50,11 +82,16 @@ function layout(data: MindmapData, selected?: string) {
   }
   const roots = byParent.get(null) ?? []
   const root = roots[0]
+  // extra roots become branches
+  const branches = root ? [...(byParent.get(root.id) ?? []), ...roots.slice(1)] : []
+  return { root, branches, byParent }
+}
+
+function layout(data: MindmapData, selected?: string) {
+  const { root, branches, byParent } = groups(data)
   const nodes: Node<MapNodeData>[] = []
   const edges: Edge[] = []
   if (!root) return { nodes, edges }
-  // extra roots become branches
-  const branches = [...(byParent.get(root.id) ?? []), ...roots.slice(1)]
   nodes.push({ id: root.id, type: 'map', position: { x: 0, y: 0 }, data: { label: root.label, color: '#fff', depth: 0, selected: selected === root.id }, origin: [0.5, 0.5] })
   const n = Math.max(branches.length, 1)
   branches.forEach((b, i) => {
@@ -92,8 +129,17 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
   const ai = useAiTask('mindmap', doc.id, P.mindmap(s), { auto: true })
   const [sel, setSel] = useState<string>()
   const [, setParams] = useSearchParams()
-  const { nodes, edges } = useMemo(() => (ai.data ? layout(ai.data, sel) : { nodes: [], edges: [] }), [ai.data, sel])
+  const phone = useIsPhone()
+  const { nodes, edges, height } = useMemo(
+    () => (ai.data ? (phone ? treeLayout(ai.data, sel) : { ...layout(ai.data, sel), height: 0 }) : { nodes: [], edges: [], height: 0 }),
+    [ai.data, sel, phone],
+  )
   const node = ai.data?.nodes.find((n) => n.id === sel)
+  const panel = useRef<HTMLDivElement>(null)
+  // phones: the topic card sits under the map, so bring it into view when a topic is tapped
+  useEffect(() => {
+    if (phone && sel) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [phone, sel])
 
   const openExplanation = async () => {
     if (!node) return
@@ -115,21 +161,29 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
   return (
     <AsyncState status={ai.status} error={ai.error} onRetry={() => ai.run()} messages={['Connecting the ideas…', 'Growing branches…', 'Drawing the big picture…']}>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div className="surface relative h-[70vh] min-h-[480px] overflow-hidden">
+        <div className={cn('surface relative overflow-hidden', !phone && 'h-[70vh] min-h-[480px]')} style={phone ? { height: height + 90 } : undefined}>
           <ReactFlow
+            key={phone ? 'tree' : 'radial'}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
-            fitView
+            fitView={!phone}
             fitViewOptions={{ padding: 0.08 }}
             minZoom={0.2}
-            nodesDraggable
+            defaultViewport={phone ? { x: 16, y: 66, zoom: 1 } : undefined}
+            // phones: a fixed, readable tree — let the page scroll instead of the canvas grabbing every swipe
+            panOnDrag={!phone}
+            zoomOnScroll={!phone}
+            zoomOnPinch={!phone}
+            zoomOnDoubleClick={!phone}
+            preventScrolling={!phone}
+            nodesDraggable={!phone}
             onNodeClick={(_, n) => setSel(n.id)}
             onPaneClick={() => setSel(undefined)}
             proOptions={{ hideAttribution: true }}
           >
             <Background color="hsl(var(--border))" gap={28} />
-            <Controls showInteractive={false} className="!rounded-xl !border !bg-card [&>button]:!border-border [&>button]:!bg-card [&>button]:!fill-foreground" />
+            {!phone && <Controls showInteractive={false} className="!rounded-xl !border !bg-card [&>button]:!border-border [&>button]:!bg-card [&>button]:!fill-foreground" />}
           </ReactFlow>
           <Button variant="secondary" size="sm" className="absolute right-3 top-3" onClick={() => ai.regenerate()}>
             <RefreshCw /> Regenerate
@@ -137,7 +191,7 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
         </div>
         <AnimatePresence mode="wait">
           {node ? (
-            <motion.div key={node.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="surface h-fit p-6">
+            <motion.div ref={panel} key={node.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="surface h-fit scroll-mb-28 p-6">
               <p className="section-label">Topic</p>
               <h3 className="mt-2 text-3xl">{node.label}</h3>
               <p className="mt-3 leading-relaxed text-muted-foreground">{node.summary}</p>
@@ -151,7 +205,7 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
           ) : (
             <motion.div key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="dashed-card flex h-fit flex-col items-center gap-3 p-8 text-center">
               <MousePointerClick className="h-8 w-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Click any node to see its explanation. Drag to rearrange, scroll to zoom.</p>
+              <p className="text-sm text-muted-foreground">{phone ? 'Tap any topic to see its explanation.' : 'Click any node to see its explanation. Drag to rearrange, scroll to zoom.'}</p>
             </motion.div>
           )}
         </AnimatePresence>

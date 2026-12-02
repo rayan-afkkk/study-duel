@@ -101,7 +101,7 @@ export function PodcastTab({ doc }: { doc: StudyDoc }) {
                   setRate(r)
                   queue.current?.setRate(r)
                 }}
-                className={cn('flex-1 rounded-full py-1 text-xs font-semibold', rate === r ? 'bg-background' : 'text-muted-foreground')}
+                className={cn('flex-1 rounded-full py-2 text-xs font-semibold md:py-1', rate === r ? 'bg-background' : 'text-muted-foreground')}
               >
                 {r}×
               </button>

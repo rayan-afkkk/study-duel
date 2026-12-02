@@ -156,12 +156,12 @@ export default function Landing() {
         </div>
 
         {/* Hero visual */}
-        <div className="relative mx-auto h-[460px] w-full max-w-[520px]">
+        <div className="relative mx-auto h-[420px] w-full max-w-[520px] sm:h-[460px]">
           <motion.div
             initial={{ opacity: 0, rotate: -8, y: 30 }}
             animate={{ opacity: 1, rotate: -6, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="absolute left-0 top-6 w-64 rounded-3xl border bg-ocean p-5 shadow-2xl"
+            className="absolute left-0 top-6 w-[54%] rounded-3xl border bg-ocean p-4 shadow-2xl sm:w-64 sm:p-5"
           >
             <FlaskConical className="h-10 w-10 stroke-[1.4]" />
             <p className="mt-4 text-lg font-bold">Newton’s Second Law</p>
@@ -175,7 +175,7 @@ export default function Landing() {
             initial={{ opacity: 0, rotate: 8, y: 30 }}
             animate={{ opacity: 1, rotate: 5, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="absolute right-0 top-28 w-64 rounded-3xl border bg-card p-5 shadow-2xl"
+            className="absolute right-0 top-28 w-[54%] rounded-3xl border bg-card p-4 shadow-2xl sm:w-64 sm:p-5"
           >
             <p className="section-label">Live battle</p>
             {[
@@ -195,7 +195,7 @@ export default function Landing() {
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="absolute bottom-0 left-10 flex w-72 items-center gap-4 rounded-3xl border bg-wine p-4 shadow-2xl"
+            className="absolute bottom-0 left-2 flex w-[85%] max-w-72 items-center gap-4 rounded-3xl border bg-wine p-4 shadow-2xl sm:left-10 sm:w-72"
           >
             <TeacherAvatar speaking size={64} />
             <div>

@@ -58,8 +58,10 @@ export function SummaryTab({ doc }: { doc: StudyDoc }) {
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-coral-soft text-xs font-bold text-coral">{i + 1}</span>
                     <span className={cn('flex-1 text-[15px] leading-relaxed', urdu && 'urdu')}>
                       <Inline text={k.point} />
+                      {/* phones: badge under the point so the text gets the full width */}
+                      <PageBadge page={k.page} docId={doc.id} className="mt-1.5 flex w-fit sm:hidden" />
                     </span>
-                    <PageBadge page={k.page} docId={doc.id} />
+                    <PageBadge page={k.page} docId={doc.id} className="hidden sm:inline-flex" />
                   </motion.li>
                 ))}
               </ol>

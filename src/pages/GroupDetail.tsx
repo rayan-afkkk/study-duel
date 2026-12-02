@@ -50,6 +50,11 @@ function GroupInner({ gid, uid }: { gid: string; uid: string }) {
   useEffect(() => {
     syncMyStats().catch(() => {})
   }, [])
+  // keep the active tab visible in the horizontally-scrolling tab bar (phones)
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('[role="tablist"] [role="tab"][data-state="active"]')
+    el?.parentElement?.scrollTo({ left: el.offsetLeft - 16, behavior: 'smooth' })
+  }, [tab, group.data?.name])
 
   if (group.error)
     return <ErrorCard error="You’re not a member of this group (or it no longer exists). Ask a friend for the invite code." extra={<Button asChild variant="secondary"><Link to="/groups">Back to groups</Link></Button>} />
@@ -93,17 +98,17 @@ function GroupInner({ gid, uid }: { gid: string; uid: string }) {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button onClick={copy} className="chip-gold px-4 py-2 text-sm">
             <Copy className="h-3.5 w-3.5" /> {g.inviteCode}
           </button>
           <Button variant="secondary" onClick={() => setQr(true)}>
             <QrCode /> QR
           </Button>
-          <Button variant={inThisCall ? 'secondary' : 'coral'} disabled={inThisCall} onClick={() => call.start(gid, g.name)}>
+          <Button variant={inThisCall ? 'secondary' : 'coral'} className="order-last w-full sm:order-none sm:w-auto" disabled={inThisCall} onClick={() => call.start(gid, g.name)}>
             <Phone /> {inThisCall ? 'In call' : inCallCount > 0 ? `Join call (${inCallCount})` : 'Start call'}
           </Button>
-          <Button variant="ghost" size="icon" onClick={leave} aria-label="Leave group">
+          <Button variant="ghost" size="icon" className="ml-auto sm:ml-0" onClick={leave} aria-label="Leave group" title="Leave group">
             <LogOut />
           </Button>
         </div>

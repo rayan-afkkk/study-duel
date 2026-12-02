@@ -12,7 +12,7 @@ export function DocCard({ doc, snippet, index = 0 }: { doc: StudyDoc; snippet?: 
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} whileHover={{ y: -4 }}>
       <Link
         to={`/doc/${doc.id}`}
-        className={cn('flex h-full min-h-[230px] flex-col rounded-3xl border p-5 transition-shadow hover:shadow-xl hover:shadow-black/30', DOC_COLORS[doc.color % DOC_COLORS.length])}
+        className={cn('flex h-full min-h-[180px] flex-col rounded-3xl border p-5 sm:min-h-[230px] transition-shadow hover:shadow-xl hover:shadow-black/30', DOC_COLORS[doc.color % DOC_COLORS.length])}
       >
         <Icon className="h-11 w-11 stroke-[1.4] text-foreground/90" />
         <h3 className="mt-4 line-clamp-2 font-sans text-lg font-bold leading-snug">{doc.title}</h3>

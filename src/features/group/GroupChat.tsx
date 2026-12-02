@@ -58,6 +58,11 @@ const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '
 /** Real-time group chat (Firestore), with typing indicator, day separators and grouped bubbles. */
 export function GroupChat({ gid, user, messages, members }: { gid: string; user: User; messages: { data?: ChatList; error?: string }; members: Members }) {
   const list = useMemo(() => sortChat(messages.data), [messages.data])
+  const box = useRef<HTMLDivElement>(null)
+  // phones: bring the whole chat box (input included) into view when the tab opens
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 767px)').matches) box.current?.scrollIntoView({ block: 'start' })
+  }, [])
   const [text, setText] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [atBottom, setAtBottom] = useState(true)
@@ -146,7 +151,7 @@ export function GroupChat({ gid, user, messages, members }: { gid: string; user:
   const memberPhoto = (uid: string) => members.find((m) => m.uid === uid)?.photo
 
   return (
-    <div className="surface flex h-[min(600px,calc(100dvh-300px))] min-h-[380px] flex-col overflow-hidden p-0">
+    <div ref={box} className="surface flex h-[calc(100dvh-190px)] min-h-[380px] scroll-mt-[70px] md:h-[min(600px,calc(100dvh-300px))] md:scroll-mt-0 flex-col overflow-hidden p-0">
       <div className="relative flex-1 overflow-hidden">
         <div ref={scroller} onScroll={onScroll} className="h-full space-y-1 overflow-y-auto px-3 py-4 sm:px-5" data-chat-scroll>
           {messages.error ? (

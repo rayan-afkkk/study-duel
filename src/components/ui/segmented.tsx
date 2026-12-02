@@ -17,8 +17,17 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md'
 }) {
   const id = useId()
+  // 4+ options don't fit a phone's width: show them as a 2-column grid there instead of hiding some off-screen
+  const many = options.length >= 4
   return (
-    <div className={cn('no-scrollbar flex w-full items-center overflow-x-auto rounded-full border bg-card p-1.5', className)} role="radiogroup">
+    <div
+      className={cn(
+        'no-scrollbar w-full border bg-card p-1.5',
+        many ? 'grid grid-cols-2 gap-1 rounded-3xl sm:flex sm:items-center sm:gap-0 sm:overflow-x-auto sm:rounded-full' : 'flex items-center overflow-x-auto rounded-full',
+        className,
+      )}
+      role="radiogroup"
+    >
       {options.map((o) => {
         const active = o.value === value
         return (

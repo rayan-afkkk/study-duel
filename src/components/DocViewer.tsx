@@ -126,7 +126,7 @@ export function PageBadge({ page, docId, pages, title, className }: { page?: num
         e.stopPropagation()
         open({ docId, pages, title, page })
       }}
-      className={cn('chip-gold transition hover:brightness-125 active:scale-95', className)}
+      className={cn("chip-gold relative shrink-0 transition before:absolute before:-inset-2 before:content-[''] hover:brightness-125 active:scale-95", className)}
       title="Open source page"
     >
       <FileText className="h-3 w-3" /> Page {page}

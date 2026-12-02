@@ -149,7 +149,7 @@ export function BossBattle({ doc }: { doc: StudyDoc }) {
     <AsyncState status={ai.status} error={ai.error} onRetry={() => ai.run()} messages={['Summoning the boss…', 'Sharpening its horns…']}>
       <div className={cn('relative overflow-hidden rounded-4xl border bg-gradient-to-b from-plum via-card to-card p-5 md:p-8', flash && 'animate-shake')}>
         <AnimatePresence>{flash && <motion.div initial={{ opacity: 0.5 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} className="pointer-events-none absolute inset-0 z-20 bg-coral/40" />}</AnimatePresence>
-        <button onClick={() => setMuted(!muted)} className="absolute right-4 top-4 z-10 rounded-full bg-background/40 p-2" aria-label="Toggle sound">
+        <button onClick={() => setMuted(!muted)} className="absolute right-3 top-3 z-10 rounded-full bg-background/40 p-2.5" aria-label="Toggle sound">
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>
 
@@ -172,7 +172,7 @@ export function BossBattle({ doc }: { doc: StudyDoc }) {
           <div>
             <div className="grid items-center gap-6 md:grid-cols-[1fr_1.2fr]">
               <div className="flex flex-col items-center">
-                <div className="mb-3 w-full max-w-xs">
+                <div className="mb-3 w-full max-w-xs pr-10 md:pr-0">
                   <div className="mb-1 flex justify-between text-xs font-semibold">
                     <span className="flex items-center gap-1">
                       <Skull className="h-3.5 w-3.5" /> {bossName}

@@ -86,13 +86,13 @@ export default function Profile() {
       <h1 className="mb-8 text-6xl leading-none md:text-7xl">Account</h1>
 
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="surface p-6">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {user?.photoURL ? (
             <img src={user.photoURL} referrerPolicy="no-referrer" className="h-16 w-16 rounded-full" alt="" />
           ) : (
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-ocean font-serif text-3xl">{(user ? displayName(user) : s.localName).slice(0, 1)}</div>
           )}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[12rem] flex-1">
             {user ? (
               <>
                 <p className="truncate text-xl font-bold">{displayName(user)}</p>
@@ -100,13 +100,13 @@ export default function Profile() {
               </>
             ) : (
               <>
-                <Input value={s.localName} onChange={(e) => setSettings({ localName: e.target.value })} className="h-10 max-w-xs" aria-label="Your name" />
+                <Input value={s.localName} onChange={(e) => setSettings({ localName: e.target.value })} className="h-10 w-full sm:max-w-xs" aria-label="Your name" />
                 <p className="mt-1 text-xs text-muted-foreground">Guest mode — your study data stays on this device.</p>
               </>
             )}
           </div>
           {!user && enabled && (
-            <Button onClick={signIn}>
+            <Button onClick={signIn} className="w-full sm:w-auto">
               <LogIn /> Sign in with Google
             </Button>
           )}

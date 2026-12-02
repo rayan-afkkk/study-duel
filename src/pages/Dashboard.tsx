@@ -76,7 +76,7 @@ export default function Dashboard() {
               <Sparkles /> Load demo data
             </Button>
           )}
-          <Button variant="coral" onClick={() => setUpload(true)}>
+          <Button variant="coral" onClick={() => setUpload(true)} aria-label="Add chapter">
             <Plus /> <span className="hidden sm:inline">Add chapter</span>
           </Button>
         </div>
@@ -138,7 +138,7 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
         {shown.map((d, i) => (
           <DocCard key={d.id} doc={d} snippet={snippets?.[d.id]} index={i} />
         ))}

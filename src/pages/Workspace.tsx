@@ -102,21 +102,35 @@ export default function Workspace() {
 
   return (
     <div>
-      <div className="no-print mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="no-print mb-5 flex flex-col gap-4 lg:mb-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 lg:flex-1">
-          <Link to="/app" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" /> Home
-          </Link>
-          <h1 className="text-4xl leading-tight md:text-5xl">{doc.title}</h1>
+          <div className="mb-2 flex items-center justify-between gap-2 lg:mb-3">
+            <Link to="/app" className="-my-2 inline-flex items-center gap-1.5 py-2 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="h-4 w-4" /> Home
+            </Link>
+            {/* phones: actions as compact icons next to the back link */}
+            <div className="flex items-center gap-1 lg:hidden">
+              <Button variant={showSettings ? 'default' : 'secondary'} size="icon" className="h-10 w-10" onClick={() => setShowSettings(!showSettings)} aria-label="Language & level">
+                <Settings2 />
+              </Button>
+              <Button variant="secondary" size="icon" className="h-10 w-10" onClick={() => setShare(true)} aria-label="Share to group">
+                <Share2 />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-10 w-10" onClick={remove} aria-label="Delete chapter">
+                <Trash2 />
+              </Button>
+            </div>
+          </div>
+          <h1 className="text-[2rem] leading-[1.1] sm:text-4xl md:text-5xl">{doc.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button onClick={() => open({ docId: doc.id, page: 1 })} className="chip-muted hover:text-foreground">
+            <button onClick={() => open({ docId: doc.id, page: 1 })} className="chip-muted min-h-8 hover:text-foreground">
               <FileText className="h-3 w-3" /> {doc.pageCount} pages · view source
             </button>
             {doc.isDemo && <span className="chip-gold">✨ Demo — works offline</span>}
             {ready?.score != null && <span className="chip-coral">Readiness ~{ready.score}%</span>}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 lg:shrink-0 lg:flex-nowrap">
+        <div className="hidden gap-2 lg:flex lg:shrink-0">
           <Button variant={showSettings ? 'default' : 'secondary'} size="sm" onClick={() => setShowSettings(!showSettings)}>
             <Settings2 /> Language & level
           </Button>

@@ -96,10 +96,14 @@ export function GuessPaperTab({ doc }: { doc: StudyDoc }) {
                             ))}
                           </div>
                         )}
+                        {/* phones: source badge under the question so the text gets the full width */}
+                        <span className="no-print mt-2 inline-block sm:hidden">
+                          <PageBadge page={q.page} docId={doc.id} />
+                        </span>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         <span className="text-sm font-semibold">[{q.marks}]</span>
-                        <span className="no-print">
+                        <span className="no-print hidden sm:inline">
                           <PageBadge page={q.page} docId={doc.id} />
                         </span>
                       </div>
