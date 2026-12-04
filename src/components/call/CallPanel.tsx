@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from './CallProvider'
 import { cn } from '@/lib/utils'
@@ -43,7 +43,7 @@ function Video({ stream, className }: { stream: MediaStream; className?: string 
 
 /** Floating, draggable, minimisable call panel — keep studying during the call. */
 export function CallPanel() {
-  const { state, groupName, leave, toggleMute, toggleShare } = useCall()
+  const { state, groupName, leave, toggleMute, toggleShare, manager } = useCall()
   const [min, setMin] = useState(false)
   const [big, setBig] = useState<MediaStream | null>(null)
   const drag = useDragControls()
@@ -73,6 +73,11 @@ export function CallPanel() {
             {min ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
         </div>
+        {state.audioBlocked && (
+          <button onClick={() => manager?.unlockAudio()} className="flex w-full items-center justify-center gap-2 bg-gold px-4 py-2.5 text-sm font-semibold text-black">
+            <Volume2 className="h-4 w-4" /> Tap to hear your friends
+          </button>
+        )}
         <AnimatePresence initial={false}>
           {!min && (
             <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">

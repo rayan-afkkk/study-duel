@@ -149,13 +149,14 @@ Calls use a WebRTC **mesh** (max 3 people, one peer connection per pair) with th
 
 - **Signaling** lives in `groups/{gid}/calls/live/{participants,signals}`. Each join uses a fresh session id, so stale signals are ignored.
 - **Cleanup:** each user's signals are deleted when they leave, crashed participants are pruned by heartbeat, and the last person out deletes the call.
-- **ICE servers:** STUN `stun:stun.l.google.com:19302` is always included. On strict school or mobile networks, add a TURN server (e.g. Metered, Twilio or self-hosted coturn):
+- **ICE servers:** Google + Cloudflare STUN are always included. When friends are on different networks (mobile data vs Wi-Fi, strict school Wi-Fi) a **TURN relay** is needed, or the call connects but nobody hears anything. Easiest free option — **Cloudflare TURN** (1,000 GB/month free): Cloudflare dashboard → *Realtime* → *TURN Server* → create a key, then add these **server-side** Vercel env vars:
 
 ```
-VITE_TURN_URLS=turn:your.turn.server:3478,turns:your.turn.server:5349
-VITE_TURN_USERNAME=...
-VITE_TURN_CREDENTIAL=...
+CLOUDFLARE_TURN_KEY_ID=...
+CLOUDFLARE_TURN_KEY_API_TOKEN=...
 ```
+
+`/api/turn` then hands each caller short-lived TURN credentials. Any other TURN server works too (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` server-side, or the build-time `VITE_TURN_URLS` / `VITE_TURN_USERNAME` / `VITE_TURN_CREDENTIAL`). If the phone blocks call audio until a tap, the call panel shows **Tap to hear your friends**.
 
 The call UI is a floating, draggable, minimisable panel mounted at the app root, so you can keep studying and switching pages during a call.
 

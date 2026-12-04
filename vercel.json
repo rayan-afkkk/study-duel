@@ -5,6 +5,9 @@
     },
     "api/image.ts": {
       "maxDuration": 60
+    },
+    "api/turn.ts": {
+      "maxDuration": 15
     }
   },
   "rewrites": [

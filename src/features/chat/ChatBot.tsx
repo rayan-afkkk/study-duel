@@ -13,6 +13,7 @@ import { PageBadge } from '@/components/DocViewer'
 import { Inline } from '@/components/RichText'
 import { cn, uid } from '@/lib/utils'
 import { useIsPhone } from '@/hooks/useMediaQuery'
+import { useCall } from '@/components/call/CallProvider'
 
 const CHAPTER_STARTERS = ['Explain this chapter simply', 'What are the most important points?', 'Quiz me with one question', 'Give me a real-life example']
 const GENERAL_STARTERS = ['What can you help me with?', 'How do I add a chapter?', 'How do live battles work?', 'Give me a study tip for exams']
@@ -72,6 +73,8 @@ export function ChatBot() {
   const nav = useNavigate()
   const phone = useIsPhone()
   const s = useSettings()
+  // during a call the call panel takes the bottom-right corner
+  const inCall = useCall().state.status !== 'idle'
   const urdu = s.language === 'ur'
 
   const docId = location.pathname.match(/^\/doc\/([^/]+)/)?.[1]
@@ -201,8 +204,8 @@ export function ChatBot() {
   const starters = docId ? CHAPTER_STARTERS : GENERAL_STARTERS
   const lastAssistant = useMemo(() => [...messages].reverse().find((m) => m.role === 'assistant' && !m.error), [messages])
 
-  // the group chat's own message box sits where the bubble would be on phones
-  const hideBubble = phone && /^\/groups\/[^/]+/.test(location.pathname) && params.get('tab') === 'chat'
+  // phones: the group chat's message box and the call panel sit where the bubble would be
+  const hideBubble = phone && ((/^\/groups\/[^/]+/.test(location.pathname) && params.get('tab') === 'chat') || inCall)
 
   return (
     <>
@@ -216,7 +219,10 @@ export function ChatBot() {
             whileHover={{ scale: 1.06 }}
             whileTap={{ scale: 0.94 }}
             onClick={() => setOpen(true)}
-            className="no-print fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 rounded-full bg-coral p-1.5 pr-4 text-white shadow-xl shadow-coral/30 lg:bottom-6 lg:right-6"
+            className={cn(
+              'no-print fixed bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 rounded-full bg-coral p-1.5 pr-4 text-white shadow-xl shadow-coral/30 lg:bottom-6',
+              inCall ? 'right-[380px]' : 'right-4 lg:right-6',
+            )}
             aria-label="Ask Ms. Noor, your AI tutor"
             data-chatbot-open
           >

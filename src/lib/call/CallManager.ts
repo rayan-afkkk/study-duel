@@ -46,6 +46,8 @@ export interface CallSnapshot {
   muted: boolean
   sharing: boolean
   activeSpeaker?: string
+  /** the browser blocked call audio until the user taps */
+  audioBlocked?: boolean
 }
 
 interface Peer {
@@ -75,7 +77,7 @@ interface RemoteInfo {
 const STALE_MS = 45_000
 
 export function iceServers(): RTCIceServer[] {
-  const servers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
+  const servers: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]
   const turn = import.meta.env.VITE_TURN_URLS as string | undefined
   if (turn) {
     servers.push({
@@ -85,6 +87,23 @@ export function iceServers(): RTCIceServer[] {
     })
   }
   return servers
+}
+
+/**
+ * Default STUN + build-time TURN, plus the TURN relay the server hands out (/api/turn). Without a relay, friends on
+ * different networks (e.g. mobile data vs Wi-Fi) often connect but hear nothing.
+ */
+export async function loadIceServers(): Promise<RTCIceServer[]> {
+  const base = iceServers()
+  try {
+    const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '')
+    const res = await fetch(`${apiBase}/api/turn`, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return base
+    const data = (await res.json()) as { iceServers?: RTCIceServer[] }
+    return [...base, ...(data.iceServers ?? [])]
+  } catch {
+    return base
+  }
 }
 
 export class CallManager {
@@ -100,6 +119,7 @@ export class CallManager {
   private heartbeat?: ReturnType<typeof setInterval>
   private meter?: ReturnType<typeof setInterval>
   private state: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false }
+  private ice: RTCIceServer[] = iceServers()
   private listeners = new Set<(s: CallSnapshot) => void>()
 
   constructor(
@@ -131,6 +151,7 @@ export class CallManager {
     }
     this.audioCtx = new AudioContext()
     this.localAnalyser = this.analyse(this.local)
+    this.ice = await loadIceServers()
 
     await this.cleanupMySignals()
     await setDoc(this.base(), { active: true, startedBy: this.me.uid, startedAt: serverTimestamp() }, { merge: true })
@@ -220,7 +241,7 @@ export class CallManager {
   }
 
   private createPeer(remoteUid: string, session: string) {
-    const pc = new RTCPeerConnection({ iceServers: iceServers() })
+    const pc = new RTCPeerConnection({ iceServers: this.ice })
     const peer: Peer = { pc, session, makingOffer: false, ignoreOffer: false, polite: this.me.uid > remoteUid, pendingCandidates: [] }
     this.peers.set(remoteUid, peer)
 
@@ -250,7 +271,10 @@ export class CallManager {
           peer.audio.autoplay = true
         }
         peer.audio.srcObject = stream
-        peer.audio.play().catch(() => {})
+        peer.audio.play().catch((e) => {
+          // phones can block sound that starts without a tap — the call panel then shows "Tap to hear"
+          if ((e as Error).name === 'NotAllowedError') this.patch({ audioBlocked: true })
+        })
         peer.analyser = this.analyse(stream)
       } else {
         peer.screen = stream
@@ -340,6 +364,16 @@ export class CallManager {
     smooth(this.me.uid, this.state.muted ? 0 : this.level(this.localAnalyser))
     for (const [id, p] of this.peers) smooth(id, this.level(p.analyser))
     this.emit()
+  }
+
+  /** Called from a tap: start any remote audio the browser refused to autoplay. */
+  async unlockAudio() {
+    await this.audioCtx?.resume().catch(() => {})
+    let ok = true
+    for (const p of this.peers.values()) {
+      if (p.audio) await p.audio.play().catch(() => (ok = false))
+    }
+    if (ok) this.patch({ audioBlocked: false })
   }
 
   toggleMute() {

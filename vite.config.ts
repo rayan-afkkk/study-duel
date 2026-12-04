@@ -42,6 +42,18 @@ function devApi(): Plugin {
         })
       route('/api/ai', '/api/_lib/runner.ts', 'runAiRequest')
       route('/api/image', '/api/_lib/image.ts', 'runImageRequest')
+      server.middlewares.use('/api/turn', async (_req, res) => {
+        res.setHeader('content-type', 'application/json')
+        try {
+          const mod = await server.ssrLoadModule('/api/_lib/turn.ts')
+          const result = await mod.getIceServers()
+          res.statusCode = result.status
+          res.end(JSON.stringify(result.body))
+        } catch (e) {
+          res.statusCode = 500
+          res.end(JSON.stringify({ iceServers: [], error: (e as Error).message }))
+        }
+      })
     },
   }
 }
