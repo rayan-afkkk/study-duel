@@ -2,7 +2,7 @@ import { NavLink, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { BookX, CalendarDays, Home, Moon, PanelLeftClose, PanelLeftOpen, Sun, Swords, User, Users } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { cn, isTypingTarget } from '@/lib/utils'
 import { setSettings, useSettings } from '@/lib/settings'
 import { useStats } from '@/hooks/useStats'
 import { useAuth, displayName } from '@/lib/firebase'
@@ -47,7 +47,7 @@ function useSidebar() {
   }, [hidden])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b' && !isTypingTarget(e.target)) {
         e.preventDefault()
         setHidden((h) => !h)
       }

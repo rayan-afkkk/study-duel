@@ -24,6 +24,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -138,7 +139,10 @@ export async function joinGroupByCode(code: string, user: User) {
     batch.set(doc(membersCol(gid), user.uid), { ...memberProfile(user), joinedAt: serverTimestamp() }, { merge: true })
     await batch.commit()
   } catch (e) {
-    if ((e as { code?: string }).code === 'permission-denied') throw new Error(`This group is full (max ${MAX_MEMBERS} members).`)
+    const code = (e as { code?: string }).code
+    if (code === 'permission-denied') throw new Error(`This group is full (max ${MAX_MEMBERS} members).`)
+    if (code === 'not-found') throw new Error('That group was deleted. Ask your friend for a new invite code.')
+    if (code === 'unavailable') throw new Error('No internet connection — check it and try again.')
     throw e
   }
   syncMyStats().catch(() => {})
@@ -163,20 +167,24 @@ export const joinUrl = (code: string) => `${location.origin}/join/${code}`
 
 /* ---------------- Shared material ---------------- */
 
-const MAX_SHARED_CHARS = 350_000 // stay well under Firestore's 1 MiB document limit
+/** Firestore documents max out at 1 MiB — keep shared material well under it (Urdu is 2–3 bytes per character). */
+const MAX_SHARED_BYTES = 700_000
+const bytes = (s: string) => new TextEncoder().encode(s).length
 
 export async function shareDocument(gid: string, docId: string, user: User) {
   const d = await db.documents.get(docId)
   if (!d) throw new Error('Document not found')
   const pages = (await getPages(docId)).map((p) => ({ page: p.page, text: p.text }))
-  let total = 0
+  const cards = (await db.cards.where('docId').equals(docId).toArray()).slice(0, 150)
+  let total = cards.reduce((n, c) => n + bytes(c.front) + bytes(c.back) + 40, 0)
   const kept: typeof pages = []
   for (const p of pages) {
-    if (total + p.text.length > MAX_SHARED_CHARS) break
-    total += p.text.length
+    const size = bytes(p.text) + 20
+    if (total + size > MAX_SHARED_BYTES) break
+    total += size
     kept.push(p)
   }
-  const cards = (await db.cards.where('docId').equals(docId).toArray()).slice(0, 150)
+  if (!kept.length) throw new Error('This chapter is too long to share. Try sharing a shorter chapter.')
   const data: SharedMaterial = {
     title: d.title,
     pages: kept,
@@ -189,7 +197,11 @@ export async function shareDocument(gid: string, docId: string, user: User) {
 }
 
 /** Copy a friend's shared material into my local library so I can use every study tool on it. */
-export async function importShared(s: SharedMaterial) {
+export async function importShared(s: SharedMaterial & { id?: string }) {
+  if (s.id) {
+    const existing = await db.documents.filter((d) => d.sharedFrom === s.id).first()
+    if (existing) return existing.id
+  }
   const id = makeId()
   await db.transaction('rw', db.documents, db.chunks, db.cards, async () => {
     await db.documents.add({
@@ -199,6 +211,7 @@ export async function importShared(s: SharedMaterial) {
       createdAt: Date.now(),
       pageCount: s.pages.length,
       color: (await db.documents.count()) % 5,
+      sharedFrom: s.id,
     })
     await db.chunks.bulkAdd(s.pages.map((p) => ({ docId: id, page: p.page, text: p.text })))
     await db.cards.bulkAdd(s.flashcards.map((c) => ({ id: makeId(), docId: id, front: c.front, back: c.back, page: c.page, ...newCardFields() })))
@@ -284,6 +297,29 @@ export async function joinBattle(gid: string, bid: string, user: User) {
 }
 
 export const setBattle = (gid: string, bid: string, patch: Partial<Battle>) => updateDoc(battleRef(gid, bid), patch)
+
+/**
+ * Move the battle on ONLY if it is still where this device thinks it is (status + question number).
+ * Lets every player's device act as a backup for the host — if two do it at once, only the first wins.
+ */
+export async function advanceBattle(gid: string, bid: string, from: { status: BattleStatus; current: number }) {
+  const ref = battleRef(gid, bid)
+  const ended = await runTransaction(fs(), async (tx) => {
+    const snap = await tx.get(ref)
+    const b = snap.data() as Battle | undefined
+    if (!b || b.status !== from.status || b.current !== from.current) return false
+    if (b.status === 'question') tx.update(ref, { status: 'reveal' })
+    else if (b.status === 'reveal') {
+      if (b.current + 1 >= b.questions.length) {
+        tx.update(ref, { status: 'final' })
+        return true
+      }
+      tx.update(ref, { status: 'question', current: b.current + 1, questionStartedAt: Date.now() })
+    }
+    return false
+  })
+  if (ended) await updateDoc(groupRef(gid), { activeBattleId: null }).catch(() => {})
+}
 
 export async function endBattle(gid: string, bid: string) {
   await updateDoc(battleRef(gid, bid), { status: 'final' })
@@ -380,5 +416,15 @@ export interface FocusState {
 }
 
 export const setFocus = (gid: string, s: FocusState) => setDoc(focusRef(gid), s)
+
+/** Finish a session exactly once, whoever's device notices first (the starter may have left). */
+export async function completeFocus(gid: string, expectedStartedAt: number, next: FocusState) {
+  await runTransaction(fs(), async (tx) => {
+    const snap = await tx.get(focusRef(gid))
+    const cur = snap.data() as FocusState | undefined
+    if (!cur || cur.startedAt !== expectedStartedAt) return
+    tx.set(focusRef(gid), next)
+  })
+}
 export const setPresence = (gid: string, uid: string, focusing: boolean) =>
   setDoc(doc(membersCol(gid), uid), { focusing, focusSince: focusing ? Date.now() : null }, { merge: true })

@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles, WifiOff } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
+import { friendlyAiError } from '@/lib/aiClient'
 
 const DEFAULT_MESSAGES = [
   'Brewing some chai for the AI…',
@@ -46,14 +47,14 @@ export function SkeletonBlock({ lines = 5 }: { lines?: number }) {
   )
 }
 
-export function ErrorCard({ error, onRetry, extra }: { error?: string; onRetry?: () => void; extra?: ReactNode }) {
+export function ErrorCard({ error, onRetry, extra, title }: { error?: string; onRetry?: () => void; extra?: ReactNode; title?: string }) {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="surface flex flex-col items-center gap-4 p-8 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-coral-soft text-coral">
         <WifiOff className="h-6 w-6" />
       </div>
       <div>
-        <h3 className="text-2xl">Oops — the AI tripped over its shoelaces</h3>
+        <h3 className="text-2xl">{title ?? 'Oops — the AI tripped over its shoelaces'}</h3>
         <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{friendly(error)}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -70,9 +71,7 @@ export function ErrorCard({ error, onRetry, extra }: { error?: string; onRetry?:
 
 function friendly(e?: string) {
   if (!e) return 'Something went wrong. Please try again.'
-  if (/No AI provider configured/i.test(e)) return 'No AI keys are set up yet. Add them to your .env (see README) — or try the demo chapter, which works fully offline.'
-  if (/All AI providers failed/i.test(e)) return 'Every AI provider is busy or out of quota right now. Give it a few seconds and try again.'
-  return e
+  return friendlyAiError(e)
 }
 
 export function AsyncState({

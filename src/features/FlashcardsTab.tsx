@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CheckCircle2, Layers, RefreshCw, RotateCcw, Shuffle } from 'lucide-react'
@@ -13,28 +13,21 @@ import { PageBadge } from '@/components/DocViewer'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { Progress } from '@/components/ui/progress'
-import { nextIntervalLabel, newCardFields, review, type Grade } from '@/lib/sm2'
+import { nextIntervalLabel, review, type Grade } from '@/lib/sm2'
+import { saveDeck } from '@/lib/cards'
 import { addMistake } from '@/lib/mistakes'
 import { awardXp, recordAttempt } from '@/lib/progress'
 import { sfx } from '@/lib/sfx'
-import { cn, isUrduScript, shuffle, uid } from '@/lib/utils'
-import type { FlashcardsData } from '@shared/schemas'
+import { cn, isTypingTarget, isUrduScript, shuffle } from '@/lib/utils'
 import { generate } from '@/lib/aiClient'
 import { toast } from 'sonner'
-
-async function syncCards(docId: string, data: FlashcardsData, replace = false) {
-  const count = await db.cards.where('docId').equals(docId).count()
-  if (count > 0 && !replace) return
-  if (replace) await db.cards.where('docId').equals(docId).delete()
-  await db.cards.bulkAdd(data.cards.map((c) => ({ id: uid(), docId, front: c.front, back: c.back, page: c.page, ...newCardFields() })))
-}
 
 export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
   const s = useSettings()
   const cards = useLiveQuery(() => db.cards.where('docId').equals(doc.id).toArray(), [doc.id])
   const hasCards = (cards?.length ?? 0) > 0
   const ai = useAiTask('flashcards', doc.id, P.flashcards(s), {
-    onData: (d) => syncCards(doc.id, d),
+    onData: (d) => saveDeck(doc.id, d),
   })
   // The deck lives in IndexedDB; once we know it's empty, generate it (the old version waited for a flag
   // that was only true AFTER the first check, so new chapters stayed empty forever).
@@ -46,6 +39,7 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
   const [queue, setQueue] = useState<string[]>([])
   const [flipped, setFlipped] = useState(false)
   const [session, setSession] = useState({ reviewed: 0, again: 0 })
+  const [newDeckBusy, setNewDeckBusy] = useState(false)
 
   const dueIds = useMemo(() => (cards ?? []).filter((c) => c.due <= Date.now()).map((c) => c.id), [cards])
 
@@ -60,15 +54,21 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
 
   const current = cards?.find((c) => c.id === queue[0])
 
+  const grading = useRef(false)
   const grade = async (g: Grade) => {
-    if (!current) return
+    // a quick double-tap must not grade the same card twice
+    if (!current || grading.current) return
+    grading.current = true
     sfx.click()
-    const updated = review(current, g)
-    await db.cards.put(updated)
-    await recordAttempt({ docId: doc.id, kind: 'flashcard', correct: g === 'again' ? 0 : 1, total: 1 })
-    await awardXp(2, 'Flashcard review')
-    if (g === 'again') {
-      await addMistake({ docId: doc.id, source: 'flashcard', question: current.front, correctAnswer: current.back, page: current.page })
+    try {
+      await db.cards.put(review(current, g))
+      await recordAttempt({ docId: doc.id, kind: 'flashcard', correct: g === 'again' ? 0 : 1, total: 1 })
+      await awardXp(2, 'Flashcard review')
+      if (g === 'again') await addMistake({ docId: doc.id, source: 'flashcard', question: current.front, correctAnswer: current.back, page: current.page })
+    } catch (e) {
+      grading.current = false
+      toast.error((e as Error).message)
+      return
     }
     setSession((x) => ({ reviewed: x.reviewed + 1, again: x.again + (g === 'again' ? 1 : 0) }))
     setFlipped(false)
@@ -77,11 +77,12 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
       // "Again" cards come back later in this session
       return g === 'again' ? [...rest.slice(0, 3), current.id, ...rest.slice(3)] : rest
     })
+    grading.current = false
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!current || (e.target as HTMLElement).tagName === 'INPUT') return
+      if (!current || isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Space') {
         e.preventDefault()
         setFlipped((f) => !f)
@@ -125,19 +126,23 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
         <Button
           variant="ghost"
           size="sm"
+          disabled={newDeckBusy}
           onClick={async () => {
             if (!confirm('Replace this deck with a fresh AI-generated deck? Your review history for these cards will be reset.')) return
+            setNewDeckBusy(true)
             try {
               const d = await generate('flashcards', { docId: doc.id, params: P.flashcards(s), force: true })
-              await syncCards(doc.id, d, true)
+              await saveDeck(doc.id, d, true)
               setSession({ reviewed: 0, again: 0 })
               toast.success('Fresh deck ready!')
             } catch (e) {
               toast.error((e as Error).message)
+            } finally {
+              setNewDeckBusy(false)
             }
           }}
         >
-          <RefreshCw /> New deck
+          <RefreshCw className={cn(newDeckBusy && 'animate-spin')} /> {newDeckBusy ? 'Writing a new deck…' : 'New deck'}
         </Button>
       </div>
 
@@ -214,4 +219,3 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
   )
 }
 
-export { syncCards }

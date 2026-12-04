@@ -37,7 +37,7 @@ export function ShareToGroupDialog({ open, onOpenChange, docId }: { open: boolea
         {!firebaseEnabled ? (
           <p className="text-sm text-muted-foreground">Groups need Firebase — see README to configure it.</p>
         ) : !user ? (
-          <Button onClick={() => signInWithGoogle()}>Sign in with Google</Button>
+          <Button onClick={() => signInWithGoogle().catch((e) => toast.error((e as Error).message))}>Sign in with Google</Button>
         ) : groups.loading ? (
           <Loader2 className="mx-auto animate-spin" />
         ) : groups.data?.length ? (

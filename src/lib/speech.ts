@@ -290,10 +290,19 @@ export class SpeechQueue {
   }
 }
 
-/** Speak a single string and resolve when finished. */
+/** Speak a single string and resolve when finished (or after a safety timeout — some phones never fire "end"). */
 export function speakOnce(text: string, lang: Language = 'en', rate = 1): Promise<void> {
-  return new Promise((resolve) => {
-    if (!ttsSupported()) return resolve()
+  return new Promise((resolveRaw) => {
+    if (!ttsSupported()) return resolveRaw()
+    let done = false
+    const resolve = () => {
+      if (done) return
+      done = true
+      clearTimeout(safety)
+      resolveRaw()
+    }
+    // ~13 characters per second at normal speed, plus slack for the voice to start
+    const safety = setTimeout(resolve, (text.length / 13 / Math.max(0.5, rate)) * 1000 + 4000)
     speechSynthesis.cancel()
     const [voice] = pickVoices(lang)
     const u = new SpeechSynthesisUtterance(humanize(text, voice?.lang ?? langCode(lang)))
@@ -331,9 +340,25 @@ export function listen(
     }
     handlers.onText((finalText + interim).trim(), !interim)
   }
-  rec.onerror = (e: any) => handlers.onError?.(e.error === 'not-allowed' ? 'Microphone permission denied.' : `Mic error: ${e.error}`)
+  rec.onerror = (e: any) => {
+    if (e.error === 'aborted') return
+    handlers.onError?.(
+      e.error === 'not-allowed' || e.error === 'service-not-allowed'
+        ? 'Microphone permission is blocked. Allow the mic for this site in your browser settings.'
+        : e.error === 'no-speech'
+          ? "Didn't hear anything — tap the mic and try again."
+          : e.error === 'network'
+            ? 'Speech recognition needs an internet connection.'
+            : `Mic error: ${e.error}`,
+    )
+  }
   rec.onend = () => handlers.onEnd?.()
-  rec.start()
+  try {
+    rec.start()
+  } catch (e) {
+    handlers.onError?.(`Couldn't start the microphone: ${(e as Error).message}`)
+    handlers.onEnd?.()
+  }
   return () => {
     try {
       rec.stop()

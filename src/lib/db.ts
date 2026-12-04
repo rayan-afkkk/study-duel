@@ -15,6 +15,8 @@ export interface StudyDoc {
   isDemo?: boolean
   subject?: string
   color: number
+  /** id of the group-shared material this chapter was copied from */
+  sharedFrom?: string
 }
 
 export interface Chunk {

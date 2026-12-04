@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mic, Square } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils'
 export function MicButton({ lang, onText, className, continuous = true }: { lang: Language; onText: (text: string, final: boolean) => void; className?: string; continuous?: boolean }) {
   const [on, setOn] = useState(false)
   const stop = useRef<() => void>(undefined)
+  // stop listening if the button goes away (e.g. switching tabs mid-dictation)
+  useEffect(() => () => stop.current?.(), [])
   if (!sttSupported()) return null
   const toggle = () => {
     if (on) {

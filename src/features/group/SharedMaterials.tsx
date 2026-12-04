@@ -4,6 +4,7 @@ import { orderBy, query } from 'firebase/firestore'
 import { Download, FileText, Layers, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCollection } from '@/hooks/useFirestore'
+import { db } from '@/lib/db'
 import { importShared, sharedCol, type SharedMaterial } from '@/lib/groups'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/EmptyState'
@@ -20,8 +21,9 @@ export function SharedMaterials({ gid, shared }: { gid: string; shared: ReturnTy
   const doImport = async (s: SharedMaterial & { id: string }) => {
     setBusy(s.id)
     try {
+      const had = await db.documents.filter((d) => d.sharedFrom === s.id).count()
       const id = await importShared(s)
-      toast.success('Added to your library!')
+      toast.success(had ? 'Already in your library — opening it.' : 'Added to your library!')
       nav(`/doc/${id}`)
     } catch (e) {
       toast.error((e as Error).message)

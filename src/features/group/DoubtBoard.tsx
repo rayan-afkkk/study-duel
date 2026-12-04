@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { orderBy, query, updateDoc } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
+import { doc, orderBy, query, updateDoc, type DocumentReference } from 'firebase/firestore'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Loader2, MessageCircle, Send, Sparkles } from 'lucide-react'
+import { Bot, Loader2, MessageCircle, RefreshCw, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { User } from 'firebase/auth'
 import { useCollection } from '@/hooks/useFirestore'
@@ -19,6 +19,17 @@ import { relativeTime } from '@/lib/utils'
 
 type SharedList = (SharedMaterial & { id: string })[]
 
+/** The asker's device writes the AI answer into the doubt (only the author may update it). */
+function answerWithAi(ref: DocumentReference, src: SharedMaterial, question: string, language: string) {
+  const context = src.pages.map((p) => `[Page ${p.page}]\n${p.text}`).join('\n\n')
+  return callAi('doubt', { context, question, language })
+    .then((r) => updateDoc(ref, { aiAnswer: r.data, aiStatus: 'done' }))
+    .catch(() => updateDoc(ref, { aiStatus: 'error' }).catch(() => {}))
+}
+
+/** A doubt still "pending" after this long means the asker closed the app before the AI finished. */
+const STALE_MS = 90_000
+
 export function DoubtBoard({ gid, user, shared }: { gid: string; user: User; shared: SharedList }) {
   const s = useSettings()
   const doubts = useCollection<Doubt>(query(doubtsCol(gid), orderBy('createdAt', 'desc')), [gid])
@@ -33,13 +44,8 @@ export function DoubtBoard({ gid, user, shared }: { gid: string; user: User; sha
     try {
       const ref = await postDoubt(gid, user, text.trim(), src ? { sharedId: src.id, title: src.title } : null)
       setText('')
-      if (src) {
-        // The AI answers first, using the shared chapter as its source (with page citations).
-        const context = src.pages.map((p) => `[Page ${p.page}]\n${p.text}`).join('\n\n')
-        callAi('doubt', { context, question: text.trim(), language: s.language })
-          .then((r) => updateDoc(ref, { aiAnswer: r.data, aiStatus: 'done' }))
-          .catch(() => updateDoc(ref, { aiStatus: 'error' }))
-      }
+      // The AI answers first, using the shared chapter as its source (with page citations).
+      if (src) void answerWithAi(ref, src, text.trim(), s.language)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -84,13 +90,44 @@ export function DoubtBoard({ gid, user, shared }: { gid: string; user: User; sha
 }
 
 function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: string }; user: User; shared: SharedList }) {
+  const s = useSettings()
   const replies = useCollection<Reply>(query(repliesCol(gid, d.id), orderBy('createdAt', 'asc')), [gid, d.id])
   const [reply, setReply] = useState('')
+  const [sending, setSending] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   const src = shared.find((x) => x.id === d.sharedId)
+  const mine = d.authorId === user.uid
+  const stale = d.aiStatus === 'pending' && !!d.createdAt && Date.now() - d.createdAt.toMillis() > STALE_MS
+  // re-check once the waiting time is up
+  const [, tick] = useState(0)
+  const createdMs = d.createdAt?.toMillis()
+  useEffect(() => {
+    if (d.aiStatus !== 'pending' || !createdMs) return
+    const ms = STALE_MS - (Date.now() - createdMs)
+    if (ms <= 0) return
+    const t = setTimeout(() => tick((x) => x + 1), ms + 200)
+    return () => clearTimeout(t)
+  }, [d.aiStatus, createdMs])
   const send = async () => {
-    if (!reply.trim()) return
-    await postReply(gid, d.id, user, reply.trim())
-    setReply('')
+    const t = reply.trim()
+    if (!t || sending) return
+    setSending(true)
+    try {
+      await postReply(gid, d.id, user, t)
+      setReply('')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+  const retryAi = async () => {
+    if (!src) return
+    setRetrying(true)
+    const ref = doc(doubtsCol(gid), d.id)
+    await updateDoc(ref, { aiStatus: 'pending', aiAnswer: null }).catch(() => {})
+    await answerWithAi(ref, src, d.text, s.language)
+    setRetrying(false)
   }
   return (
     <div className="surface p-5">
@@ -103,9 +140,19 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
       </div>
       <p className="mt-3 text-lg font-semibold">{d.text}</p>
 
-      {d.aiStatus === 'pending' && (
+      {d.aiStatus === 'pending' && !stale && (
         <div className="mt-4 flex items-center gap-2 rounded-2xl bg-secondary/60 p-4 text-sm text-muted-foreground">
           <Sparkles className="h-4 w-4 animate-pulse text-gold" /> AI is answering from the chapter…
+        </div>
+      )}
+      {(d.aiStatus === 'error' || stale) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="text-xs text-coral">The AI couldn’t answer this one{mine ? '' : ' — friends to the rescue!'}</p>
+          {mine && src && (
+            <Button size="sm" variant="secondary" disabled={retrying} onClick={retryAi}>
+              {retrying ? <Loader2 className="animate-spin" /> : <RefreshCw />} Ask the AI again
+            </Button>
+          )}
         </div>
       )}
       {d.aiAnswer && (
@@ -129,7 +176,6 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
           )}
         </div>
       )}
-      {d.aiStatus === 'error' && <p className="mt-3 text-xs text-coral">The AI couldn’t answer this one — friends to the rescue!</p>}
 
       <div className="mt-4 space-y-3 border-t pt-4">
         {replies.data?.map((r) => (
@@ -142,8 +188,8 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
           </div>
         ))}
         <div className="flex gap-2">
-          <Input className="h-10" placeholder="Reply…" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
-          <Button size="icon" variant="secondary" onClick={send} aria-label="Send reply">
+          <Input className="h-10" placeholder="Reply…" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={1000} />
+          <Button size="icon" variant="secondary" onClick={send} disabled={sending || !reply.trim()} aria-label="Send reply">
             <MessageCircle />
           </Button>
         </div>

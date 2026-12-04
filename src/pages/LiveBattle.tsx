@@ -7,9 +7,9 @@ import { ArrowLeft, Check, Crown, Loader2, Play, SkipForward, Users, X } from 'l
 import { useAuth } from '@/lib/firebase'
 import { useCollection, useDoc } from '@/hooks/useFirestore'
 import {
+  advanceBattle,
   battlePoints,
   battleRef,
-  endBattle,
   groupRef,
   joinBattle,
   joinUrl,
@@ -58,6 +58,8 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
   const lastQ = useRef(-1)
   const advanced = useRef<string>('')
   const finished = useRef(false)
+  const answeredFor = useRef(-1)
+  const revealSeenAt = useRef<{ q: number; at: number }>({ q: -1, at: 0 })
 
   const b = battle.data
   const isHost = b?.hostId === uid
@@ -84,22 +86,36 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
   }, [])
 
   const timeLeft = b ? Math.max(0, b.duration - (Date.now() - receivedAt.current) / 1000) : 0
+  const overdue = b ? (Date.now() - receivedAt.current) / 1000 - b.duration : 0
+  if (b && b.status === 'reveal' && revealSeenAt.current.q !== b.current) revealSeenAt.current = { q: b.current, at: Date.now() }
 
   // Host drives the state machine: question → reveal when all answered or time is up.
+  // Every other device is a backup (a few seconds later), so the battle never freezes if the host's phone
+  // locks or they leave. advanceBattle() only moves on if nobody else already has.
   useEffect(() => {
-    if (!isHost || !b || b.status !== 'question') return
-    const key = `reveal-${b.current}`
-    if (advanced.current === key) return
-    if (timeLeft <= 0 || (list.length > 0 && answeredCount >= list.length)) {
+    if (!b) return
+    if (b.status === 'question') {
+      const key = `reveal-${b.current}`
+      if (advanced.current === key) return
+      const everyoneAnswered = list.length > 0 && answeredCount >= list.length
+      const due = isHost ? timeLeft <= 0 || everyoneAnswered : overdue > 5 || (everyoneAnswered && overdue > -b.duration + 4)
+      if (due) {
+        advanced.current = key
+        const from = { status: b.status, current: b.current }
+        setTimeout(() => advanceBattle(gid, bid, from).catch(() => (advanced.current = '')), isHost ? 600 : 1500)
+      }
+    } else if (b.status === 'reveal' && !isHost) {
+      const key = `next-${b.current}`
+      if (advanced.current === key || Date.now() - revealSeenAt.current.at < 15_000) return
       advanced.current = key
-      setTimeout(() => setBattle(gid, bid, { status: 'reveal' }), 600)
+      advanceBattle(gid, bid, { status: 'reveal', current: b.current }).catch(() => (advanced.current = ''))
     }
   })
 
   const next = async () => {
     if (!b) return
-    if (b.current + 1 >= b.questions.length) await endBattle(gid, bid)
-    else await setBattle(gid, bid, { status: 'question', current: b.current + 1, questionStartedAt: Date.now() })
+    if (b.status !== 'reveal') return
+    await advanceBattle(gid, bid, { status: 'reveal', current: b.current })
   }
 
   // Auto-advance from the leaderboard after a few seconds (host only).
@@ -140,15 +156,19 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
   }, [b?.status, list.length])
 
   const answer = (k: number) => {
-    if (!b || !q || myAnswer || timeLeft <= 0) return
+    // one answer per question, even with a fast double-tap before the server confirms the first
+    if (!b || !q || myAnswer || timeLeft <= 0 || answeredFor.current === b.current) return
+    answeredFor.current = b.current
     sfx.click()
     const ms = Date.now() - receivedAt.current
     const correct = k === q.answerIndex
-    submitAnswer(gid, bid, uid, b.current, k, correct, battlePoints(correct, ms, b.duration), ms)
+    submitAnswer(gid, bid, uid, b.current, k, correct, battlePoints(correct, ms, b.duration), ms).catch(() => {
+      answeredFor.current = -1
+    })
   }
 
-  if (battle.error) return <div className="p-4 pt-16"><ErrorCard error="You need to be in this group to join its battle. Use the invite code or QR." extra={<Button asChild variant="secondary"><Link to="/join">Enter code</Link></Button>} /></div>
-  if (!b) return battle.data === null ? <div className="p-4 pt-16"><ErrorCard error="This battle has ended or doesn't exist." extra={<Button asChild variant="secondary"><Link to={`/groups/${gid}`}>Back to group</Link></Button>} /></div> : <Loader2 className="mx-auto mt-24 animate-spin" />
+  if (battle.error) return <div className="p-4 pt-16"><ErrorCard title="Join the group first" error="You need to be in this group to join its battle. Use the invite code or QR." extra={<Button asChild variant="secondary"><Link to="/join">Enter code</Link></Button>} /></div>
+  if (!b) return battle.data === null ? <div className="p-4 pt-16"><ErrorCard title="Battle over" error="This battle has ended or doesn't exist." extra={<Button asChild variant="secondary"><Link to={`/groups/${gid}`}>Back to group</Link></Button>} /></div> : <Loader2 className="mx-auto mt-24 animate-spin" />
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-gradient-to-b from-plum/60 via-background to-background">

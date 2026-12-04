@@ -124,7 +124,7 @@ export default function Workspace() {
           <h1 className="text-[2rem] leading-[1.1] sm:text-4xl md:text-5xl">{doc.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button onClick={() => open({ docId: doc.id, page: 1 })} className="chip-muted min-h-8 hover:text-foreground">
-              <FileText className="h-3 w-3" /> {doc.pageCount} pages · view source
+              <FileText className="h-3 w-3" /> {doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'} · view source
             </button>
             {doc.isDemo && <span className="chip-gold">✨ Demo — works offline</span>}
             {ready?.score != null && <span className="chip-coral">Readiness ~{ready.score}%</span>}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Camera, FileText, ImagePlus, Type, UploadCloud, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +14,8 @@ import { pregenerate } from '@/lib/pregenerate'
 import { cn } from '@/lib/utils'
 
 type Mode = 'pdf' | 'photo' | 'text'
+
+const MAX_PHOTOS = 12
 
 export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [mode, setMode] = useState<Mode>('pdf')
@@ -59,8 +61,18 @@ export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   const addPhotos = (list: FileList | null) => {
     if (!list) return
-    setPhotos((p) => [...p, ...Array.from(list).filter((f) => f.type.startsWith('image/'))].slice(0, 12))
+    const imgs = Array.from(list).filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))
+    if (imgs.length < list.length) toast.error('Some files were skipped — only photos can be added here.')
+    setPhotos((p) => {
+      const next = [...p, ...imgs]
+      if (next.length > MAX_PHOTOS) toast.error(`Up to ${MAX_PHOTOS} pages at a time — split longer chapters into parts.`)
+      return next.slice(0, MAX_PHOTOS)
+    })
   }
+
+  // one preview URL per photo (made once, released when removed)
+  const previews = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos])
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews])
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
@@ -104,7 +116,16 @@ export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             </span>
             <span className="font-semibold">Drop a PDF here or click to browse</span>
             <span className="text-xs text-muted-foreground">Text is extracted in your browser with pdf.js — page numbers are kept for citations.</span>
-            <input ref={pdfInput} type="file" accept="application/pdf,.pdf,text/plain,.txt" hidden onChange={(e) => onPdf(e.target.files?.[0])} />
+            <input
+              ref={pdfInput}
+              type="file"
+              accept="application/pdf,.pdf,text/plain,.txt"
+              hidden
+              onChange={(e) => {
+                onPdf(e.target.files?.[0])
+                e.target.value = '' // so choosing the same file again still works
+              }}
+            />
           </button>
         ) : mode === 'photo' ? (
           <div className="space-y-4">
@@ -117,16 +138,36 @@ export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 <ImagePlus /> Choose photos
               </Button>
             </div>
-            <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => addPhotos(e.target.files)} />
-            <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos(e.target.files)} />
+            <input
+              ref={cameraInput}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                addPhotos(e.target.files)
+                e.target.value = ''
+              }}
+            />
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                addPhotos(e.target.files)
+                e.target.value = ''
+              }}
+            />
             {photos.length > 0 && (
               <div className="grid grid-cols-4 gap-2">
-                {photos.map((f, i) => (
+                {photos.map((_, i) => (
                   <div key={i} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-secondary">
-                    <img src={URL.createObjectURL(f)} className="h-full w-full object-cover" alt={`Page ${i + 1}`} />
+                    <img src={previews[i]} className="h-full w-full object-cover" alt={`Page ${i + 1}`} />
                     <span className="absolute bottom-1 left-1 rounded-full bg-black/70 px-1.5 text-[10px] text-white">p.{i + 1}</span>
-                    <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="absolute right-1 top-1 rounded-full bg-black/70 p-0.5 text-white">
-                      <X className="h-3 w-3" />
+                    <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white" aria-label={`Remove page ${i + 1}`}>
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
@@ -144,6 +185,9 @@ export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Button className="w-full" variant="coral" size="lg" disabled={text.trim().length < 50} onClick={() => run(() => ingestText(title || 'My notes', text))}>
               Create study kit
             </Button>
+            {text.trim().length > 0 && text.trim().length < 50 && (
+              <p className="text-center text-xs text-muted-foreground">Paste a bit more — at least 50 characters ({50 - text.trim().length} to go).</p>
+            )}
           </div>
         )}
       </DialogContent>

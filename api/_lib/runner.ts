@@ -49,9 +49,11 @@ function trimContext(ctx: string, budget: number) {
   return `${ctx.slice(0, head)}\n\n[… middle of document trimmed for length …]\n\n${ctx.slice(-(budget - head))}`
 }
 
-const timeoutMs = () => Number(process.env.AI_TIMEOUT_MS) || 25_000
-/** Stay inside Vercel's 60s function limit across all attempts. */
-const TOTAL_BUDGET_MS = 52_000
+/** Long, structured answers (a full explanation, a paper) need more time than a one-page OCR or a short reply. */
+const HEAVY: AiTask[] = ['explain', 'guessPaper', 'podcast', 'flashcards', 'mcqs', 'mindmap', 'summary', 'studyPlan', 'experiment', 'visual']
+const timeoutMs = (task: AiTask) => Number(process.env.AI_TIMEOUT_MS) || (HEAVY.includes(task) ? 40_000 : 25_000)
+/** Stay inside the serverless function's time limit (vercel.json maxDuration) across all attempts. */
+const TOTAL_BUDGET_MS = Number(process.env.AI_TOTAL_BUDGET_MS) || 55_000
 
 /** Keys that recently hit a rate limit are tried last for 60s (per warm serverless instance). */
 const cooldown = new Map<string, number>()
@@ -63,43 +65,71 @@ const orderKeys = (keys: string[]) => {
   return [...hot, ...cold]
 }
 
-/** Walk providers → keys until one returns text. */
+type Validator = (text: string) => { ok: true; data: unknown } | { ok: false; error: string }
+
+/**
+ * Walk providers → keys until one returns VALID data. If a model's answer doesn't match the schema it gets one
+ * repair attempt (same model, told what was wrong); if that also fails we move on to the next model instead of
+ * giving up.
+ */
 async function callWithFallback(
+  task: AiTask,
   providers: Provider[],
-  build: (p: Provider) => ProviderRequest,
+  build: (p: Provider, repairNote?: string) => ProviderRequest,
+  check: Validator,
   attempts: Attempt[],
   deadline = Date.now() + TOTAL_BUDGET_MS,
-): Promise<{ text: string; provider: Provider }> {
+): Promise<{ data: unknown; provider: Provider }> {
+  const callOnce = async (provider: Provider, key: string, req: ProviderRequest) => {
+    const remaining = deadline - Date.now()
+    if (remaining < 3_000) throw new Error('All AI providers failed (out of time)')
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs(task), remaining))
+    try {
+      return await provider.call(key, req, ctrl.signal)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   for (const provider of providers) {
-    const req = build(provider)
-    for (const key of orderKeys(provider.keys)) {
+    providerLoop: for (const key of orderKeys(provider.keys)) {
       const started = Date.now()
-      const remaining = deadline - started
-      if (remaining < 3_000) throw new Error('All AI providers failed (out of time)')
-      const ctrl = new AbortController()
-      const timer = setTimeout(() => ctrl.abort(), Math.min(timeoutMs(), remaining))
       try {
         console.log(`[ai] → ${provider.name}/${provider.model} key ${maskKey(key)}`)
-        const text = await provider.call(key, req, ctrl.signal)
-        console.log(`[ai] ✓ ${provider.name} key ${maskKey(key)} in ${Date.now() - started}ms`)
-        return { text, provider }
+        let text = await callOnce(provider, key, build(provider))
+        let v = check(text)
+        if (!v.ok) {
+          console.warn(`[ai] invalid JSON from ${provider.name}/${provider.model} (${v.error}); repairing once`)
+          text = await callOnce(
+            provider,
+            key,
+            build(provider, `IMPORTANT: your previous answer was rejected (${v.error}). Return ONLY valid JSON that exactly matches the schema.`),
+          )
+          v = check(text)
+        }
+        if (v.ok) {
+          console.log(`[ai] ✓ ${provider.name} key ${maskKey(key)} in ${Date.now() - started}ms`)
+          return { data: v.data, provider }
+        }
+        attempts.push({ provider: provider.name, key: maskKey(key), error: `invalid data: ${v.error}`.slice(0, 200) })
+        break providerLoop // this model can't produce the format — try the next one
       } catch (e) {
         const err = e as Error
+        if (/out of time/.test(err.message)) throw err
         const aborted = err.name === 'AbortError'
-        const msg = aborted ? `timeout after ${timeoutMs()}ms` : err.message
+        const msg = aborted ? `timeout after ${timeoutMs(task)}ms` : err.message
         attempts.push({ provider: provider.name, key: maskKey(key), error: msg.slice(0, 200) })
         console.warn(`[ai] ✗ ${provider.name} key ${maskKey(key)} → ${msg.slice(0, 160)}`)
         if (e instanceof ProviderError && e.status === 429) cooldown.set(key, Date.now() + COOLDOWN_MS)
         // timeout / overloaded / model gone → another key won't help, go to the next model
         const retryable = !aborted && (!(e instanceof ProviderError) || e.retryable)
         if (!retryable) break
-      } finally {
-        clearTimeout(timer)
       }
     }
     console.warn(`[ai] ${provider.name}/${provider.model} exhausted, falling back`)
   }
-  throw new Error('All AI providers failed')
+  const invalid = attempts.length > 0 && attempts.every((a) => a.error.startsWith('invalid data'))
+  throw new Error(invalid ? `AI returned invalid data: ${attempts[attempts.length - 1].error}` : 'All AI providers failed')
 }
 
 export async function runAiRequest(body: unknown): Promise<{ status: number; body: AiResponse }> {
@@ -134,41 +164,25 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
   const attempts: Attempt[] = []
   const started = Date.now()
 
-  const makeBuilder =
-    (repairNote = '') =>
-    (p: Provider): ProviderRequest => ({
-      system: `${system}\n\nReply with ONLY a JSON object (no markdown fences) that matches this JSON Schema:\n${hint}`,
-      user: [
-        user,
-        repairNote,
-        spec.usesContext && context ? `\n=== SOURCE MATERIAL ===\n${trimContext(context, p.contextBudget)}\n=== END ===` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      images,
-      json: true,
-      temperature: spec.temperature,
-    })
+  const build = (p: Provider, repairNote = ''): ProviderRequest => ({
+    system: `${system}\n\nReply with ONLY a JSON object (no markdown fences) that matches this JSON Schema:\n${hint}`,
+    user: [
+      user,
+      repairNote,
+      spec.usesContext && context ? `\n=== SOURCE MATERIAL ===\n${trimContext(context, p.contextBudget)}\n=== END ===` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    images,
+    json: true,
+    temperature: spec.temperature,
+  })
 
   try {
-    let { text, provider } = await callWithFallback(providers, makeBuilder(), attempts, started + TOTAL_BUDGET_MS)
-    let parsed = validate(schema, text)
-    if (!parsed.ok) {
-      console.warn(`[ai] invalid JSON from ${provider.name} (${parsed.error}); retrying once`)
-      ;({ text, provider } = await callWithFallback(
-        providers,
-        makeBuilder(
-          `IMPORTANT: your previous answer was rejected (${parsed.error}). Return ONLY valid JSON that exactly matches the schema.`,
-        ),
-        attempts,
-        started + TOTAL_BUDGET_MS,
-      ))
-      parsed = validate(schema, text)
-      if (!parsed.ok) throw new Error(`AI returned invalid data twice: ${parsed.error}`)
-    }
+    const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
     return {
       status: 200,
-      body: { ok: true, task, provider: provider.name, model: provider.model, data: parsed.data, ms: Date.now() - started },
+      body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started },
     }
   } catch (e) {
     return { status: 502, body: { ok: false, task, error: (e as Error).message, attempts } }

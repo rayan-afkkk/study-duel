@@ -47,6 +47,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex min-h-screen items-center justify-center p-6">
             <div className="w-full max-w-md">
               <ErrorCard
+                title="Something went wrong"
                 error={`StudyDuel hit a problem: ${error.message}`}
                 onRetry={() => this.setState((s) => ({ error: undefined, mountKey: s.mountKey + 1 }))}
                 extra={
@@ -60,7 +61,7 @@ export class ErrorBoundary extends Component<Props, State> {
         )
       return (
         <div className="mx-auto max-w-xl p-8">
-          <ErrorCard error={`Something broke on this page: ${error.message}`} onRetry={() => this.setState({ error: undefined })} />
+          <ErrorCard title="This page hit a snag" error={`Something broke on this page: ${error.message}`} onRetry={() => this.setState({ error: undefined })} />
         </div>
       )
     }

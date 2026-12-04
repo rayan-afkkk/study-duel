@@ -39,6 +39,10 @@ function Viewer({ args }: { args: OpenArgs }) {
     getPages(args.docId).then(setPages)
   }, [args.docId])
   const total = doc?.pageCount ?? pages.length
+  // a citation can point past the end of the document: show the last real page instead
+  useEffect(() => {
+    if (total && page > total) setPage(total)
+  }, [total, page])
   const current = pages.find((p) => p.page === page)
   return (
     <>
@@ -76,26 +80,42 @@ function Viewer({ args }: { args: OpenArgs }) {
   )
 }
 
+/** Parsed PDFs are kept for the session so flipping pages doesn't re-read the whole file each time. */
+const pdfCache = new WeakMap<Blob, Promise<import('@/lib/pdf').PdfDoc>>()
+
 function PdfPage({ blob, page }: { blob: Blob; page: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading')
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    import('@/lib/pdf').then(async ({ openPdf, renderPdfPage }) => {
-      const pdf = await openPdf(blob)
-      if (cancelled || !canvas.current) return
-      await renderPdfPage(pdf, Math.min(page, pdf.numPages), canvas.current, (wrap.current?.clientWidth ?? 700) - 2)
-      if (!cancelled) setLoading(false)
-    })
+    setState('loading')
+    import('@/lib/pdf')
+      .then(async ({ openPdf, renderPdfPage }) => {
+        let doc = pdfCache.get(blob)
+        if (!doc) {
+          doc = openPdf(blob)
+          pdfCache.set(blob, doc)
+          doc.catch(() => pdfCache.delete(blob))
+        }
+        const pdf = await doc
+        if (cancelled || !canvas.current) return
+        await renderPdfPage(pdf, Math.min(Math.max(1, page), pdf.numPages), canvas.current, (wrap.current?.clientWidth ?? 700) - 2)
+        if (!cancelled) setState('ok')
+      })
+      .catch(() => !cancelled && setState('error'))
     return () => {
       cancelled = true
     }
   }, [blob, page])
   return (
-    <div ref={wrap} className="relative bg-white">
-      {loading && <Skeleton className="absolute inset-0 rounded-none" />}
+    <div ref={wrap} className="relative min-h-[50vh] bg-white">
+      {state === 'loading' && <Skeleton className="absolute inset-0 rounded-none" />}
+      {state === 'error' && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
+          <FileText /> Couldn’t open this page of the PDF.
+        </div>
+      )}
       <canvas ref={canvas} className="mx-auto block" />
     </div>
   )

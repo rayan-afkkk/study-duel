@@ -169,6 +169,12 @@ export function ExplanationTab({ doc }: { doc: StudyDoc }) {
               </div>
             </motion.article>
           ))}
+          {/* phones/tablets: the sidebar with this button is hidden there */}
+          <div className="flex justify-center lg:hidden">
+            <Button variant="ghost" size="sm" onClick={regenerate}>
+              <RefreshCw /> Write a new explanation
+            </Button>
+          </div>
         </div>
       </div>
     </AsyncState>

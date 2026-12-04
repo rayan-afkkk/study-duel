@@ -15,6 +15,7 @@ import { useReadiness, useStats } from '@/hooks/useStats'
 import { loadDemoData, DEMO_ID } from '@/lib/demo'
 import { useAuth, displayName } from '@/lib/firebase'
 import { getSettings } from '@/lib/settings'
+import { isTypingTarget } from '@/lib/utils'
 
 type Filter = 'all' | 'pdf' | 'image' | 'text'
 
@@ -54,7 +55,7 @@ export default function Dashboard() {
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'u' && e.altKey && setUpload(true)
+    const onKey = (e: KeyboardEvent) => e.key === 'u' && e.altKey && !isTypingTarget(e.target) && setUpload(true)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])

@@ -4,6 +4,7 @@ import { Button } from './ui/button'
 import { firebaseEnabled, signInTestUser, signInWithGoogle, useEmulators } from '@/lib/firebase'
 import { useState } from 'react'
 import { Input } from './ui/input'
+import { InAppBrowserNotice } from './InAppBrowserNotice'
 
 export function SignInCard({ title = 'Study with friends', desc = 'Sign in with Google to create groups, battle live and hop on voice calls.' }: { title?: string; desc?: string }) {
   if (!firebaseEnabled)
@@ -26,6 +27,7 @@ export function SignInCard({ title = 'Study with friends', desc = 'Sign in with 
       </div>
       <h2 className="mt-4 text-4xl">{title}</h2>
       <p className="mt-2 text-sm text-muted-foreground">{desc}</p>
+      <InAppBrowserNotice className="mt-5" />
       <Button
         size="lg"
         className="mt-6"

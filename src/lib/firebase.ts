@@ -9,6 +9,7 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
   signOut as fbSignOut,
   type Auth,
   type User,
@@ -75,7 +76,51 @@ export const fs = () => {
   return _db
 }
 
+/**
+ * Browsers built into other apps (Instagram, Facebook, TikTok, Snapchat, LinkedIn…) are blocked by Google
+ * sign-in ("disallowed_useragent"). Detect them so we can tell the student to open the real browser instead.
+ */
+export function inAppBrowser(): string | null {
+  if (typeof navigator === 'undefined') return null
+  const ua = navigator.userAgent || ''
+  if (/Instagram/i.test(ua)) return 'Instagram'
+  if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) return 'Facebook'
+  if (/musical_ly|TikTok|BytedanceWebview/i.test(ua)) return 'TikTok'
+  if (/Snapchat/i.test(ua)) return 'Snapchat'
+  if (/LinkedInApp/i.test(ua)) return 'LinkedIn'
+  if (/Line\//i.test(ua)) return 'LINE'
+  if (/MicroMessenger/i.test(ua)) return 'WeChat'
+  if (/Twitter/i.test(ua)) return 'X (Twitter)'
+  // generic Android WebView (most other in-app browsers)
+  if (/Android/i.test(ua) && /; wv\)/.test(ua)) return 'this app'
+  return null
+}
+
+/** Firebase auth error → something a student can act on. */
+export function authErrorMessage(e: unknown): string {
+  const code = (e as { code?: string }).code ?? ''
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Google sign-in isn't switched on for this web address (${location.host}). Open StudyDuel from its main link, or add this address in Firebase → Authentication → Settings → Authorized domains.`
+    case 'auth/network-request-failed':
+      return 'No internet connection — check it and try again.'
+    case 'auth/too-many-requests':
+      return 'Too many sign-in attempts. Wait a minute and try again.'
+    case 'auth/user-disabled':
+      return 'This Google account has been disabled.'
+    case 'auth/web-storage-unsupported':
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'This browser is blocking sign-in (private mode or blocked cookies). Try Chrome or Safari in normal mode.'
+    case 'auth/internal-error':
+      return 'Google sign-in hit a hiccup. Please try again.'
+    default:
+      return (e as Error)?.message?.replace(/^Firebase: /, '') || 'Could not sign in. Please try again.'
+  }
+}
+
 export async function signInWithGoogle() {
+  const app = inAppBrowser()
+  if (app) throw new Error(`Google sign-in doesn't work inside ${app}'s built-in browser. Tap ⋯ (menu) and choose “Open in browser” (Chrome/Safari), then sign in.`)
   const provider = new GoogleAuthProvider()
   provider.setCustomParameters({ prompt: 'select_account' })
   try {
@@ -83,8 +128,10 @@ export async function signInWithGoogle() {
   } catch (e) {
     const code = (e as { code?: string }).code
     if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-      await signInWithRedirect(auth(), provider)
-    } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') throw e
+      await signInWithRedirect(auth(), provider).catch((err) => {
+        throw new Error(authErrorMessage(err))
+      })
+    } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') throw new Error(authErrorMessage(e))
   }
 }
 
@@ -94,6 +141,8 @@ let currentUser: User | null = null
 let resolved = !firebaseEnabled
 const listeners = new Set<() => void>()
 if (_auth) {
+  // finish a redirect sign-in (used when a popup was blocked); errors are reported, never left unhandled
+  getRedirectResult(_auth).catch((e) => console.warn('[auth] redirect sign-in failed:', authErrorMessage(e)))
   onAuthStateChanged(_auth, (u) => {
     currentUser = u
     resolved = true

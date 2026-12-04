@@ -19,8 +19,10 @@ export default function Join() {
   const [error, setError] = useState<string>()
   const tried = useRef(false)
 
+  const joining = useRef(false)
   const join = async (c: string) => {
-    if (!user) return
+    if (!user || joining.current) return
+    joining.current = true
     setBusy(true)
     setError(undefined)
     try {
@@ -31,6 +33,7 @@ export default function Join() {
     } catch (e) {
       setError((e as Error).message)
     } finally {
+      joining.current = false
       setBusy(false)
     }
   }
@@ -56,7 +59,7 @@ export default function Join() {
       </Button>
       {error && (
         <div className="mt-6">
-          <ErrorCard error={error} onRetry={() => join(code)} />
+          <ErrorCard title="Couldn’t join" error={error} onRetry={() => join(code)} />
         </div>
       )}
     </div>

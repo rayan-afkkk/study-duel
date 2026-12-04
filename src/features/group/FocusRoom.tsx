@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { Coffee, Pause, Play, RotateCcw, Timer } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import { useDoc } from '@/hooks/useFirestore'
-import { focusRef, setFocus, setPresence, type FocusState, type Member } from '@/lib/groups'
+import { completeFocus, focusRef, setFocus, setPresence, type FocusState, type Member } from '@/lib/groups'
 import { Button } from '@/components/ui/button'
 import { Avatar } from './Leaderboard'
 import { awardXp, incMeta } from '@/lib/progress'
@@ -41,21 +41,22 @@ export function FocusRoom({ gid, user, members }: { gid: string; user: User; mem
   void now
   const running = !!state && state.phase !== 'idle' && state.startedAt != null
 
-  // Session completed
+  // Session completed. The person who started it moves the room on; if they've left, anyone's device does it a
+  // few seconds later (completeFocus only applies once, so the timer never sticks at 00:00).
   useEffect(() => {
-    if (!state || !running || left > 0) return
+    if (!state || !running || left > 0 || state.startedAt == null) return
     if (rewarded.current === state.startedAt) return
     rewarded.current = state.startedAt
     sfx.win()
-    if (state.phase === 'focus') {
-      if (joined) {
-        awardXp(25, 'Focus session')
-        incMeta('focusMinutes', Math.round(state.durationMs / 60000))
-      }
-      if (state.startedBy === user.uid) setFocus(gid, { phase: 'break', startedAt: Date.now(), durationMs: BREAK, startedBy: user.uid })
-    } else if (state.startedBy === user.uid) {
-      setFocus(gid, { phase: 'idle', startedAt: null, durationMs: FOCUS })
+    if (state.phase === 'focus' && joined) {
+      awardXp(25, 'Focus session')
+      incMeta('focusMinutes', Math.round(state.durationMs / 60000))
     }
+    const next: FocusState =
+      state.phase === 'focus' ? { phase: 'break', startedAt: Date.now(), durationMs: BREAK, startedBy: user.uid } : { phase: 'idle', startedAt: null, durationMs: FOCUS }
+    const startedAt = state.startedAt
+    const t = setTimeout(() => completeFocus(gid, startedAt, next).catch(() => {}), state.startedBy === user.uid ? 0 : 4000)
+    return () => clearTimeout(t)
   }, [left, running, state, joined, gid, user.uid])
 
   const start = (phase: 'focus' | 'break') => {

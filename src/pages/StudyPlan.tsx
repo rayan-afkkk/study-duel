@@ -97,7 +97,8 @@ export default function StudyPlan() {
     if (!plan.done.includes(date)) await awardXp(15, 'Completed a study day')
   }
 
-  const daysLeft = daysBetween(todayISO(), plan?.examDate ?? examDate)
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(examDate)
+  const daysLeft = validDate || plan ? daysBetween(todayISO(), plan?.examDate ?? examDate) : 0
   const progress = useMemo(() => (plan ? plan.done.length / Math.max(1, plan.data.days.length) : 0), [plan])
 
   if (docs && docs.length === 0)
@@ -147,10 +148,11 @@ export default function StudyPlan() {
                 </div>
               </div>
             )}
-            <Button variant="coral" size="lg" className="w-full" disabled={busy || !docId} onClick={generateAi}>
+            {!validDate && <p className="text-xs text-coral">Pick your exam date first.</p>}
+            <Button variant="coral" size="lg" className="w-full" disabled={busy || !docId || !validDate} onClick={generateAi}>
               {busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {plan ? 'Regenerate plan' : 'Generate my plan'}
             </Button>
-            <Button variant="ghost" size="sm" className="w-full" onClick={generateOffline} disabled={!docId}>
+            <Button variant="ghost" size="sm" className="w-full" onClick={generateOffline} disabled={!docId || !validDate}>
               <WifiOff /> Quick offline plan
             </Button>
           </div>

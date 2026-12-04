@@ -1,7 +1,7 @@
 /** Upload pipeline: PDF / text / photos → per-page chunks with page numbers in IndexedDB. */
 import { db, type Chunk, type StudyDoc } from './db'
-import { callAi } from './aiClient'
-import { imageToBase64, uid } from './utils'
+import { AiError, callAi } from './aiClient'
+import { imageToBase64, sleep, uid } from './utils'
 
 const CHUNK_SIZE = 1800
 
@@ -43,12 +43,50 @@ export type Progress = (label: string, pct: number) => void
 
 const nextColor = async () => (await db.documents.count()) % 5
 
+/** Read one page image with AI, retrying busy/rate-limited moments so one hiccup doesn't lose the whole upload. */
+export async function ocrImage(blob: Blob): Promise<{ text: string; blob: Blob }> {
+  const img = await imageToBase64(blob)
+  let last: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await callAi('ocr', { images: [{ mimeType: img.mimeType, data: img.data }] })
+      return { text: res.data.text ?? '', blob: img.blob }
+    } catch (e) {
+      last = e
+      if (e instanceof AiError && e.permanent) break
+      await sleep(attempt === 0 ? 2000 : 5000)
+    }
+  }
+  throw last instanceof Error ? last : new Error('Could not read this page.')
+}
+
+/** Pages with (almost) no selectable text are scans — read them with AI instead. */
+const MAX_OCR_PAGES = 30
+async function ocrScannedPdf(file: File, pages: { page: number; text: string }[], onProgress?: Progress) {
+  const { openPdf, renderPdfPageToJpeg } = await import('./pdf')
+  const pdf = await openPdf(file)
+  const todo = pages.filter((p) => p.text.length < 30).slice(0, MAX_OCR_PAGES)
+  try {
+    for (let i = 0; i < todo.length; i++) {
+      onProgress?.(`Scanned PDF — reading page ${todo[i].page} with AI (${i + 1} of ${todo.length})…`, 0.1 + (0.85 * i) / todo.length)
+      const jpeg = await renderPdfPageToJpeg(pdf, todo[i].page)
+      todo[i].text = (await ocrImage(jpeg)).text
+    }
+  } finally {
+    void pdf.loadingTask.destroy()
+  }
+  return todo.length
+}
+
 export async function ingestPdf(file: File, onProgress?: Progress) {
   const { extractPdfText } = await import('./pdf')
   onProgress?.('Reading PDF pages…', 0.05)
   const { pages, numPages } = await extractPdfText(file, (p) => onProgress?.('Extracting text…', 0.05 + p * 0.9))
+  if (!numPages) throw new Error('This PDF has no pages.')
+  const scanned = pages.filter((p) => p.text.length < 30).length
+  if (scanned > 0 && scanned >= pages.length / 2) await ocrScannedPdf(file, pages, onProgress)
   const totalText = pages.reduce((n, p) => n + p.text.length, 0)
-  if (totalText < 40) throw new Error('This PDF has no selectable text (it may be scanned). Upload photos of the pages instead so we can read them with AI.')
+  if (totalText < 40) throw new Error("We couldn't find any readable text in this PDF. Try clearer photos of the pages instead.")
   const id = uid()
   const doc: StudyDoc = {
     id,
@@ -82,12 +120,19 @@ export async function ingestText(title: string, text: string) {
 export async function ingestImages(title: string, files: File[], onProgress?: Progress) {
   const id = uid()
   const chunks: Chunk[] = []
+  let chars = 0
   for (let i = 0; i < files.length; i++) {
     onProgress?.(`Reading page ${i + 1} of ${files.length} with AI…`, i / files.length)
-    const img = await imageToBase64(files[i])
-    const res = await callAi('ocr', { images: [{ mimeType: img.mimeType, data: img.data }] })
-    chunks.push(...chunkPage(id, i + 1, res.data.text, img.blob))
+    let page: { text: string; blob: Blob }
+    try {
+      page = await ocrImage(files[i])
+    } catch (e) {
+      throw new Error(`Couldn't read page ${i + 1}: ${(e as Error).message}`)
+    }
+    chars += page.text.trim().length
+    chunks.push(...chunkPage(id, i + 1, page.text, page.blob))
   }
+  if (chars < 40) throw new Error("We couldn't read any text in these photos. Try again with clear, well-lit photos of the page.")
   const doc: StudyDoc = { id, title, kind: 'image', createdAt: Date.now(), pageCount: files.length, color: await nextColor() }
   await db.transaction('rw', db.documents, db.chunks, async () => {
     await db.documents.add(doc)

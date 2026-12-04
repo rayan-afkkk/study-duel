@@ -57,8 +57,8 @@ function GroupInner({ gid, uid }: { gid: string; uid: string }) {
   }, [tab, group.data?.name])
 
   if (group.error)
-    return <ErrorCard error="You’re not a member of this group (or it no longer exists). Ask a friend for the invite code." extra={<Button asChild variant="secondary"><Link to="/groups">Back to groups</Link></Button>} />
-  if (group.loading || !group.data) return group.data === null ? <ErrorCard error="This group no longer exists." /> : <SkeletonBlock />
+    return <ErrorCard title="Can’t open this group" error="You’re not a member of this group (or it no longer exists). Ask a friend for the invite code." extra={<Button asChild variant="secondary"><Link to="/groups">Back to groups</Link></Button>} />
+  if (group.loading || !group.data) return group.data === null ? <ErrorCard title="Group not found" error="This group no longer exists." /> : <SkeletonBlock />
   const g = group.data
   const list = members.data ?? []
   const inThisCall = call.groupId === gid && call.state.status !== 'idle'

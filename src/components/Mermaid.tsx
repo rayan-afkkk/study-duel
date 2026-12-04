@@ -44,7 +44,13 @@ export function Mermaid({ chart, className }: { chart: string; className?: strin
               },
         })
         const cleaned = chart.replace(/^```(?:mermaid)?/i, '').replace(/```$/, '').trim()
-        const { svg } = await mermaid.render(`m${id}${Date.now()}`, cleaned)
+        // check the syntax first: a failed render() can leave an error graphic behind in the page
+        if (!(await mermaid.parse(cleaned, { suppressErrors: true }))) throw new Error('invalid diagram')
+        const renderId = `m${id}${Date.now()}`
+        const { svg } = await mermaid.render(renderId, cleaned).finally(() => {
+          document.getElementById(renderId)?.remove()
+          document.getElementById(`d${renderId}`)?.remove()
+        })
         if (!cancelled && ref.current) {
           ref.current.innerHTML = svg
           setState('ok')

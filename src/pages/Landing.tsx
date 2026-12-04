@@ -21,6 +21,7 @@ import { Logo } from '@/components/layout/AppShell'
 import { TeacherAvatar } from '@/components/TeacherAvatar'
 import { loadDemoData, DEMO_ID } from '@/lib/demo'
 import { displayName, signInWithGoogle, useAuth } from '@/lib/firebase'
+import { InAppBrowserNotice } from '@/components/InAppBrowserNotice'
 import { toast } from 'sonner'
 import { useState } from 'react'
 
@@ -114,6 +115,7 @@ export default function Landing() {
             Drop in any chapter — PDF, photo or notes. StudyDuel explains it simply, quizzes you, reads it aloud in English, Urdu or Roman Urdu, and lets
             you battle your friends live with voice chat.
           </motion.p>
+          {enabled && !user && <InAppBrowserNotice className="mt-6 max-w-xl" />}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap gap-3">
             {enabled && !user ? (
               <Button size="xl" variant="coral" onClick={login} disabled={signingIn}>

@@ -60,19 +60,32 @@ export const FlashcardsSchema = z.object({
   cards: z.array(z.object({ front: str, back: str, page })).min(1),
 })
 
+/**
+ * One multiple-choice question. Models occasionally count answers from 1 instead of 0, or give an index past
+ * the last option — repair that so the marked answer always points at a real option.
+ */
+const McqSchema = z
+  .object({
+    question: str,
+    options: z.array(z.coerce.string()).min(2),
+    answerIndex: z.coerce.number().int(),
+    explanation: z.string().default(''),
+    page,
+    topic: z.string().nullish(),
+  })
+  .transform((q) => {
+    let idx = q.answerIndex
+    if (idx >= q.options.length && idx - 1 < q.options.length) idx -= 1 // counted from 1
+    idx = Math.min(Math.max(0, idx), q.options.length - 1)
+    // drop blank options without moving the correct answer
+    const keep = q.options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o || x.i === idx)
+    const options = keep.map((x) => x.o || '—')
+    const answerIndex = Math.max(0, keep.findIndex((x) => x.i === idx))
+    return { ...q, options, answerIndex }
+  })
+
 export const McqsSchema = z.object({
-  questions: z
-    .array(
-      z.object({
-        question: str,
-        options: z.array(z.string()).min(2),
-        answerIndex: z.coerce.number().int(),
-        explanation: str,
-        page,
-        topic: z.string().nullish(),
-      }),
-    )
-    .min(1),
+  questions: z.array(McqSchema).min(1),
 })
 
 export const GuessPaperSchema = z.object({

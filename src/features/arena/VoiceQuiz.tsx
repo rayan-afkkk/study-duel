@@ -83,7 +83,11 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
     })
   }
 
+  const decided = useRef(-1)
   const decide = async (q: Mcq, k: number) => {
+    // the mic and a tap can both answer at once — only the first counts
+    if (decided.current === i) return
+    decided.current = i
     stopRef.current?.()
     setChosen(k)
     setPhase('feedback')
@@ -110,6 +114,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
   }
 
   const start = () => {
+    decided.current = -1
     const list = shuffle(ai.data?.questions ?? []).slice(0, 6)
     setQs(list)
     setScore(0)

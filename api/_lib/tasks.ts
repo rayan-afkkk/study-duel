@@ -168,7 +168,8 @@ Write 16–24 lines, each 1–3 sentences, natural and fun, covering all key ide
   grade: {
     vision: true,
     temperature: 0.2,
-    usesContext: false,
+    // the chapter is sent (when the student has one) so the examiner can judge correctness against it
+    usesContext: true,
     build: (p) => ({
       system: `You are a strict but kind Pakistani board examiner. You read handwritten answers from photos and mark them exactly like a board examiner.`,
       user: `${languageRule(p.language)}

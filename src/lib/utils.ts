@@ -69,6 +69,14 @@ export const isUrduScript = (s: string) => /[؀-ۿ]/.test(s)
 
 export const letter = (i: number) => String.fromCharCode(65 + i)
 
+/** True when a key press is going into a text field — global shortcuts must ignore it. */
+export function isTypingTarget(target: EventTarget | null) {
+  const el = target as HTMLElement | null
+  if (!el || !el.tagName) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
+}
+
 /** Downscale an image file to JPEG base64 (keeps request bodies well under serverless limits). */
 export async function imageToBase64(file: Blob, maxSide = 1600, quality = 0.85): Promise<{ mimeType: string; data: string; blob: Blob }> {
   const bmp = await createImageBitmap(file)
