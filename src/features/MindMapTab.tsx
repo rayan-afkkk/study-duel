@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { getCached } from '@/lib/aiClient'
 import { slug } from './ExplanationTab'
 import type { MindmapData } from '@shared/schemas'
-import { cn } from '@/lib/utils'
+import { cn, hash } from '@/lib/utils'
 import { useIsPhone } from '@/hooks/useMediaQuery'
 
 const BRANCH_COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC', '#6FCF97', '#B39DDB', '#F48FB1', '#4DD0E1']
@@ -75,11 +75,20 @@ function treeLayout(data: MindmapData, selected?: string) {
 
 function groups(data: MindmapData) {
   const byParent = new Map<string | null, MindmapData['nodes']>()
-  const ids = new Set(data.nodes.map((n) => n.id))
-  for (const n of data.nodes) {
-    const p = n.parent && ids.has(n.parent) ? n.parent : null
+  // the AI sometimes repeats an id or points a node at itself: keep the first copy, treat self-links as top level
+  const ids = new Set<string>()
+  const list = data.nodes.filter((n) => {
+    if (!n.id || ids.has(n.id)) return false
+    ids.add(n.id)
+    return true
+  })
+  const parentOf = (n: MindmapData['nodes'][number]) => (n.parent && n.parent !== n.id && ids.has(n.parent) ? n.parent : null)
+  // a loop in the parent links can leave no top node at all: then the first node is the centre
+  const noRoot = !list.some((n) => parentOf(n) === null)
+  list.forEach((n, i) => {
+    const p = noRoot && i === 0 ? null : parentOf(n)
     byParent.set(p, [...(byParent.get(p) ?? []), n])
-  }
+  })
   const roots = byParent.get(null) ?? []
   const root = roots[0]
   // extra roots become branches
@@ -135,6 +144,8 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
     [ai.data, sel, phone],
   )
   const node = ai.data?.nodes.find((n) => n.id === sel)
+  // a new map remounts the canvas so it is centred and zoomed to fit again
+  const mapKey = useMemo(() => (ai.data ? hash(JSON.stringify(ai.data.nodes)) : 'none'), [ai.data])
   const panel = useRef<HTMLDivElement>(null)
   // phones: the topic card sits under the map, so bring it into view when a topic is tapped
   useEffect(() => {
@@ -163,7 +174,7 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className={cn('surface relative overflow-hidden', !phone && 'h-[70vh] min-h-[480px]')} style={phone ? { height: height + 90 } : undefined}>
           <ReactFlow
-            key={phone ? 'tree' : 'radial'}
+            key={`${phone ? 'tree' : 'radial'}-${mapKey}`}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}

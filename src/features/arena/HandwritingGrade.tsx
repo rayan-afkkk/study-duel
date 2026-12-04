@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Camera, ImagePlus, PenLine, ThumbsUp, TrendingUp } from 'lucide-react'
 import type { StudyDoc } from '@/lib/db'
@@ -24,6 +24,28 @@ export function HandwritingGrade({ doc }: { doc: StudyDoc }) {
   const [result, setResult] = useState<GradeData>()
   const cam = useRef<HTMLInputElement>(null)
   const pick = useRef<HTMLInputElement>(null)
+  const out = useRef<HTMLDivElement>(null)
+  // one preview URL per photo (freed when the photo changes)
+  const [preview, setPreview] = useState<string>()
+  useEffect(() => {
+    if (!file) return setPreview(undefined)
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  // phones: the result appears under the form, so bring it into view
+  useEffect(() => {
+    if ((result || error) && window.matchMedia('(max-width: 1023px)').matches) out.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [result, error])
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = '' // picking the same photo again must still work
+    if (f) {
+      setFile(f)
+      setResult(undefined)
+      setError(undefined)
+    }
+  }
 
   const grade = async () => {
     if (!file) return
@@ -59,7 +81,7 @@ export function HandwritingGrade({ doc }: { doc: StudyDoc }) {
         </div>
         {file ? (
           <div className="relative overflow-hidden rounded-2xl border">
-            <img src={URL.createObjectURL(file)} alt="Your answer" className="max-h-80 w-full object-contain" />
+            <img src={preview} alt="Your answer" className="max-h-80 w-full object-contain" />
             <Button size="sm" variant="secondary" className="absolute right-2 top-2" onClick={() => setFile(undefined)}>
               Change
             </Button>
@@ -74,14 +96,14 @@ export function HandwritingGrade({ doc }: { doc: StudyDoc }) {
             </button>
           </div>
         )}
-        <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => setFile(e.target.files?.[0])} />
-        <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0])} />
+        <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={onPick} />
+        <input ref={pick} type="file" accept="image/*" hidden onChange={onPick} />
         <Button variant="coral" size="lg" className="w-full" disabled={!file || busy} onClick={grade}>
           <PenLine /> Grade my answer
         </Button>
       </div>
 
-      <div>
+      <div ref={out} className="scroll-mt-20">
         {busy && (
           <div className="surface p-6">
             <LoadingMessages messages={['Deciphering your handwriting…', 'Checking against the marking scheme…', 'Putting on the examiner glasses…']} />

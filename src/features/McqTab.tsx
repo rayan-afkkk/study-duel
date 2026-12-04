@@ -25,7 +25,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
   const [answers, setAnswers] = useState<(number | null)[]>([])
   const [i, setI] = useState(0)
   const [left, setLeft] = useState(0)
-  const questions: Mcq[] = ai.data?.questions ?? []
+  const questions: Mcq[] = useMemo(() => ai.data?.questions ?? [], [ai.data])
   const submitted = useRef(false)
 
   const start = () => {
@@ -111,7 +111,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
               </div>
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Button size="lg" variant="coral" onClick={start}>
+              <Button size="lg" variant="coral" onClick={start} disabled={!questions.length}>
                 <Play /> Start test
               </Button>
               <Button size="lg" variant="secondary" onClick={() => ai.regenerate()}>
@@ -216,7 +216,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
                       <span className="text-success">✓ {q.options[q.answerIndex]}</span>
                       {!ok && <span className="ml-3 text-coral line-through">{answers[k] == null ? 'No answer' : q.options[answers[k]!]}</span>}
                     </p>
-                    {!ok && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">{q.explanation}</p>}
+                    {!ok && q.explanation && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">{q.explanation}</p>}
                   </div>
                   <PageBadge page={q.page} docId={doc.id} />
                 </div>

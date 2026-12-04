@@ -4,7 +4,7 @@ import type { Member } from '@/lib/groups'
 import { BADGES } from '@/lib/progress'
 import { useStats } from '@/hooks/useStats'
 import { weekly, Avatar } from './Leaderboard'
-import { weekKey } from '@/lib/utils'
+import { shortNames, weekKey } from '@/lib/utils'
 
 const COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC']
 const tip = { background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, color: 'hsl(var(--foreground))' }
@@ -38,7 +38,9 @@ export function ReportCard({ members, me }: { members: (Member & { id: string })
   const stats = useStats()
   const wk = weekKey()
   const cur = (m: Member) => m.weekKey === wk
-  const first = (m: Member) => m.name.split(' ')[0]
+  // distinct short labels ("Ali K.", "Ali R.") so two friends with the same first name never merge in a chart
+  const labels = shortNames(members.map((m) => m.name))
+  const first = (m: Member) => labels[members.indexOf(m as Member & { id: string })] ?? m.name
   const xp = members.map((m) => ({ name: first(m), value: weekly(m) }))
   const acc = members.map((m) => ({ name: first(m), value: cur(m) ? m.accuracy ?? 0 : 0 }))
   const cards = members.map((m) => ({ name: first(m), value: cur(m) ? m.cardsWeek ?? 0 : 0 }))
@@ -50,7 +52,7 @@ export function ReportCard({ members, me }: { members: (Member & { id: string })
     members.forEach((m, i) => {
       const v =
         metric === 'XP' ? xp[i].value / maxOf(xp) : metric === 'Accuracy' ? acc[i].value / 100 : metric === 'Cards' ? cards[i].value / maxOf(cards) : metric === 'Focus' ? focus[i].value / maxOf(focus) : (m.streak ?? 0) / Math.max(1, ...members.map((x) => x.streak ?? 0))
-      row[first(m)] = Math.round(v * 100)
+      row[`m${i}`] = Math.round(v * 100) // index keys: names can contain dots or repeat
     })
     return row
   })
@@ -102,7 +104,7 @@ export function ReportCard({ members, me }: { members: (Member & { id: string })
                 <PolarGrid stroke="hsl(var(--border))" />
                 <PolarAngleAxis dataKey="metric" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} />
                 {members.map((m, i) => (
-                  <Radar key={m.id} name={first(m)} dataKey={first(m)} stroke={COLORS[i % 3]} fill={COLORS[i % 3]} fillOpacity={0.2} />
+                  <Radar key={m.id} name={first(m)} dataKey={`m${i}`} stroke={COLORS[i % 3]} fill={COLORS[i % 3]} fillOpacity={0.2} />
                 ))}
                 <Legend />
                 <Tooltip contentStyle={tip} />

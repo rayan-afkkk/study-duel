@@ -37,7 +37,7 @@ export function friendlyAiError(raw: string): string {
   return raw
 }
 
-const CLIENT_TIMEOUT_MS = 120_000
+const CLIENT_TIMEOUT_MS = 150_000
 
 async function callAiOnce<T extends AiTask>(task: T, payload: Record<string, unknown>, signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')

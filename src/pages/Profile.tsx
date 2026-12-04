@@ -9,7 +9,7 @@ import { useStats } from '@/hooks/useStats'
 import { setSettings, useSettings } from '@/lib/settings'
 import { displayName, signInWithGoogle, signOut, useAuth } from '@/lib/firebase'
 import { BADGES } from '@/lib/progress'
-import { loadDemoData, DEMO_ID } from '@/lib/demo'
+import { tryLoadDemo, DEMO_ID } from '@/lib/demo'
 import { db } from '@/lib/db'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
@@ -166,8 +166,7 @@ export default function Profile() {
           title="Load demo data"
           sub="Sample chapter with all content — works offline"
           onClick={async () => {
-            await loadDemoData()
-            nav(`/doc/${DEMO_ID}`)
+            if (await tryLoadDemo()) nav(`/doc/${DEMO_ID}`)
           }}
         />
         <Row icon={<Users />} title="Groups & battles" sub="Study with up to 2 friends" onClick={() => nav('/groups')} />

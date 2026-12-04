@@ -12,10 +12,10 @@ import { DocCard, QuestCard } from '@/components/DocCard'
 import { UploadDialog } from '@/components/UploadDialog'
 import { Gauge } from '@/components/Gauge'
 import { useReadiness, useStats } from '@/hooks/useStats'
-import { loadDemoData, DEMO_ID } from '@/lib/demo'
+import { tryLoadDemo, DEMO_ID } from '@/lib/demo'
 import { useAuth, displayName } from '@/lib/firebase'
 import { getSettings } from '@/lib/settings'
-import { isTypingTarget } from '@/lib/utils'
+import { isTypingTarget, shortName } from '@/lib/utils'
 
 type Filter = 'all' | 'pdf' | 'image' | 'text'
 
@@ -37,7 +37,19 @@ export default function Dashboard() {
     }
     return out
   }, [docs])
-  const due = useLiveQuery(() => db.cards.where('due').below(Date.now()).count(), [])
+  // due cards, and the chapter that has the most of them (where "Review due flashcards" should go)
+  const dueInfo = useLiveQuery(async () => {
+    const byDoc = new Map<string, number>()
+    await db.cards
+      .where('due')
+      .below(Date.now())
+      .each((c) => {
+        byDoc.set(c.docId, (byDoc.get(c.docId) ?? 0) + 1)
+      })
+    const top = [...byDoc.entries()].sort((a, b) => b[1] - a[1])[0]
+    return { count: [...byDoc.values()].reduce((s, n) => s + n, 0), docId: top?.[0] }
+  }, [])
+  const due = dueInfo?.count
   const stats = useStats()
   const ready = useReadiness()
   const { user } = useAuth()
@@ -47,9 +59,11 @@ export default function Dashboard() {
   const hasDemo = docs?.some((d) => d.id === DEMO_ID)
 
   const demo = async () => {
+    if (demoLoading) return
     setDemoLoading(true)
-    await loadDemoData()
+    const ok = await tryLoadDemo()
     setDemoLoading(false)
+    if (!ok) return
     toast.success('Demo chapter loaded — everything works offline!')
     nav(`/doc/${DEMO_ID}`)
   }
@@ -60,7 +74,7 @@ export default function Dashboard() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const name = user ? displayName(user).split(' ')[0] : getSettings().localName
+  const name = user ? shortName(displayName(user)) : getSettings().localName
 
   return (
     <div>
@@ -149,7 +163,7 @@ export default function Dashboard() {
         {docs && docs.length === 0 && <QuestCard title="Add your first chapter" desc="Upload a PDF, photo or notes" reward={5} onClick={() => setUpload(true)} icon={<Plus />} />}
         {!hasDemo && <QuestCard title="Load demo data" desc="Sample physics chapter — works fully offline" reward={0} onClick={demo} icon={<FlaskConical />} />}
         <QuestCard title="Duel your friends" desc="Start a live Kahoot-style battle in a group" onClick={() => nav('/groups')} icon={<Swords />} />
-        {(due ?? 0) > 0 && <QuestCard title={`Review ${due} due flashcards`} desc="Spaced repetition keeps them in memory" reward={due! * 2} onClick={() => docs?.[0] && nav(`/doc/${docs[0].id}?tab=flashcards`)} icon={<Layers />} />}
+        {(due ?? 0) > 0 && <QuestCard title={`Review ${due} due flashcards`} desc="Spaced repetition keeps them in memory" reward={due! * 2} onClick={() => dueInfo?.docId && nav(`/doc/${dueInfo.docId}?tab=flashcards`)} icon={<Layers />} />}
       </div>
 
       <UploadDialog open={upload} onOpenChange={setUpload} />

@@ -23,6 +23,8 @@ export function PodcastTab({ doc }: { doc: StudyDoc }) {
   const [state, setState] = useState<'playing' | 'paused' | 'stopped'>('stopped')
   const [pulse, setPulse] = useState(0)
   const [rate, setRate] = useState(1)
+  const rateRef = useRef(rate)
+  rateRef.current = rate
   const queue = useRef<SpeechQueue | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const lines = useMemo(() => ai.data?.lines ?? [], [ai.data])
@@ -30,6 +32,7 @@ export function PodcastTab({ doc }: { doc: StudyDoc }) {
   useEffect(() => {
     if (!lines.length) return
     const q = new SpeechQueue({ onIndex: setIndex, onState: setState, onBoundary: () => setPulse((p) => p + 1) })
+    q.setRate(rateRef.current) // a new episode keeps the speed the student picked
     queue.current = q
     loadVoices().then(() => {
       // Ayesha gets a female voice and Bilal a male one when the device has them

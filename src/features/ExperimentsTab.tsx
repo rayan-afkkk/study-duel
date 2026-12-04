@@ -10,7 +10,7 @@ import { AsyncState } from '@/components/AsyncState'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { CustomLab } from './CustomLab'
-import { cn } from '@/lib/utils'
+import { cn, hash } from '@/lib/utils'
 
 /**
  * Every chapter gets its OWN virtual experiment, designed by the AI from the chapter's content
@@ -43,7 +43,7 @@ export function ExperimentsTab({ doc }: { doc: StudyDoc }) {
       {ai.data && (
         <div className="space-y-8">
           <div>
-            <CustomLab key={JSON.stringify(ai.data).length} exp={ai.data} />
+            <CustomLab key={hash(JSON.stringify(ai.data))} exp={ai.data} />
             <div className="mt-3 flex justify-end">
               <Button variant="ghost" size="sm" onClick={() => ai.regenerate()}>
                 <RefreshCw /> Design a different experiment

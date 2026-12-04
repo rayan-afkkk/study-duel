@@ -21,8 +21,10 @@ type Pic = { status: 'waiting' | 'drawing' | 'done' | 'error'; url?: string; err
 function usePictures(docId: string, panels: VisualPanel[] | undefined) {
   const [pics, setPics] = useState<Pic[]>([])
   const queue = useRef<number[]>([])
-  const busy = useRef(false)
-  const alive = useRef(true)
+  // each storyboard (and unmount) starts a new generation, so a picture that finishes late
+  // for an OLD storyboard is never put on a panel of the new one
+  const gen = useRef(0)
+  const running = useRef<number | null>(null)
   const panelsRef = useRef(panels)
   panelsRef.current = panels
   const picsRef = useRef(pics)
@@ -31,26 +33,27 @@ function usePictures(docId: string, panels: VisualPanel[] | undefined) {
   const set = (i: number, p: Partial<Pic>) => setPics((list) => list.map((x, j) => (j === i ? { ...x, ...p } : x)))
 
   const pump = useCallback(async () => {
-    if (busy.current) return
-    busy.current = true
-    while (alive.current && queue.current.length) {
+    const g = gen.current
+    if (running.current === g) return
+    running.current = g
+    while (gen.current === g && queue.current.length) {
       const i = queue.current.shift()!
       const panel = panelsRef.current?.[i]
       if (!panel) continue
       const variant = picsRef.current[i]?.variant ?? 0
       set(i, { status: 'drawing', error: undefined, waitUntil: undefined })
       try {
-        const url = await getImage(docId, panel.prompt, variant, (until) => alive.current && set(i, { waitUntil: until }))
-        if (alive.current) set(i, { status: 'done', url, waitUntil: undefined })
+        const url = await getImage(docId, panel.prompt, variant, (until) => gen.current === g && set(i, { waitUntil: until }))
+        if (gen.current === g) set(i, { status: 'done', url, waitUntil: undefined })
       } catch (e) {
-        if (alive.current) set(i, { status: 'error', error: (e as Error).message, waitUntil: undefined })
+        if (gen.current === g) set(i, { status: 'error', error: (e as Error).message, waitUntil: undefined })
       }
     }
-    busy.current = false
+    if (running.current === g) running.current = null
   }, [docId])
 
   useEffect(() => {
-    alive.current = true
+    gen.current++
     if (!panels?.length) {
       setPics([])
       return
@@ -60,7 +63,7 @@ function usePictures(docId: string, panels: VisualPanel[] | undefined) {
     queue.current = panels.map((_, i) => i)
     void pump()
     return () => {
-      alive.current = false
+      gen.current++
       queue.current = []
     }
   }, [panels, pump])
@@ -85,6 +88,7 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
   const sentences = useMemo(() => panels?.map((p) => `${p.heading}. ${p.caption}`) ?? [], [panels])
   const reader = useReadAloud(sentences, s.language)
   const done = pics.filter((p) => p.status === 'done').length
+  const drawing = pics.some((p) => p.status === 'waiting' || p.status === 'drawing')
   const [problem, setProblem] = useState(getServerProblem)
   useEffect(() => onServerProblem(() => setProblem(getServerProblem())), [])
 
@@ -118,7 +122,7 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
                 <RefreshCw /> New storyboard
               </Button>
             </div>
-            {done < panels.length && (
+            {drawing && (
               <div className="mt-5 flex items-center gap-3 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin text-coral" />
                 Drawing picture {Math.min(done + 1, panels.length)} of {panels.length}…
@@ -151,7 +155,14 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
                 className={cn('surface overflow-hidden p-0 transition', reader.index === i && 'ring-2 ring-gold', i === 0 && panels.length % 2 === 1 && 'md:col-span-2')}
                 data-panel
               >
-                <PanelImage pic={pics[i]} alt={p.heading} wide={i === 0 && panels.length % 2 === 1} onZoom={() => setZoom(i)} onRetry={() => redraw(i, false)} />
+                <PanelImage
+                  pic={pics[i]}
+                  alt={p.heading}
+                  wide={i === 0 && panels.length % 2 === 1}
+                  onZoom={() => setZoom(i)}
+                  onRetry={() => redraw(i, false)}
+                  onBroken={() => redraw(i, true)}
+                />
                 <div className="p-5 md:p-6">
                   <div className="flex items-start gap-3">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-bold text-white">{i + 1}</span>
@@ -189,19 +200,23 @@ export function VisualTab({ doc }: { doc: StudyDoc }) {
   )
 }
 
-function PanelImage({ pic, alt, wide, onZoom, onRetry }: { pic?: Pic; alt: string; wide?: boolean; onZoom: () => void; onRetry: () => void }) {
+function PanelImage({ pic, alt, wide, onZoom, onRetry, onBroken }: { pic?: Pic; alt: string; wide?: boolean; onZoom: () => void; onRetry: () => void; onBroken: () => void }) {
   const [loaded, setLoaded] = useState(false)
+  // a saved picture that no longer loads (e.g. an old link from the free service while offline)
+  const [broken, setBroken] = useState(false)
   useEffect(() => {
     setLoaded(false)
+    setBroken(false)
   }, [pic?.url])
+  const failed = pic?.status === 'error' || broken
   return (
     <div className={cn('relative w-full overflow-hidden bg-secondary/60', wide ? 'aspect-[16/9]' : 'aspect-[4/3]')}>
-      {pic?.url && (
+      {pic?.url && !broken && (
         <button onClick={onZoom} className="block h-full w-full" aria-label={`Enlarge picture: ${alt}`}>
-          <img src={pic.url} alt={alt} onLoad={() => setLoaded(true)} className={cn('h-full w-full object-cover transition duration-700', loaded ? 'scale-100 opacity-100' : 'scale-105 opacity-0')} />
+          <img src={pic.url} alt={alt} onLoad={() => setLoaded(true)} onError={() => setBroken(true)} className={cn('h-full w-full object-cover transition duration-700', loaded ? 'scale-100 opacity-100' : 'scale-105 opacity-0')} />
         </button>
       )}
-      {(!pic || pic.status === 'waiting' || pic.status === 'drawing' || (pic.url && !loaded)) && pic?.status !== 'error' && (
+      {(!pic || pic.status === 'waiting' || pic.status === 'drawing' || (pic.url && !loaded)) && !failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
           <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-secondary via-card to-secondary" />
           <motion.div className="relative text-coral" animate={{ rotate: [0, -12, 12, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
@@ -210,10 +225,10 @@ function PanelImage({ pic, alt, wide, onZoom, onRetry }: { pic?: Pic; alt: strin
           <span className="relative">{pic?.waitUntil ? <Countdown until={pic.waitUntil} /> : pic?.status === 'drawing' ? 'Drawing…' : 'Waiting its turn…'}</span>
         </div>
       )}
-      {pic?.status === 'error' && (
+      {failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
-          <p>Couldn’t draw this one. {pic.error}</p>
-          <Button variant="secondary" size="sm" onClick={onRetry}>
+          <p>{broken ? 'This picture could not be loaded.' : `Couldn’t draw this one. ${pic?.error ?? ''}`}</p>
+          <Button variant="secondary" size="sm" onClick={broken ? onBroken : onRetry}>
             <RefreshCw /> Try again
           </Button>
         </div>
@@ -257,7 +272,14 @@ function Lightbox({ panels, pics, index, urdu, onIndex, onClose }: { panels: Vis
     >
       <div className="absolute right-4 top-4 flex gap-2">
         {pic?.url && (
-          <a href={pic.url} download={`${p.heading}.png`} onClick={(e) => e.stopPropagation()} className="rounded-full bg-white/10 p-2.5 text-white hover:bg-white/20" aria-label="Download picture">
+          <a
+            href={pic.url}
+            download={`${p.heading.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'picture'}.png`}
+            // pictures from the free service live on another site, where "download" is ignored: open them in a new tab instead of leaving the app
+            target={pic.url.startsWith('blob:') ? undefined : '_blank'}
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="rounded-full bg-white/10 p-2.5 text-white hover:bg-white/20" aria-label="Download picture">
             <Download className="h-5 w-5" />
           </a>
         )}

@@ -51,9 +51,9 @@ function trimContext(ctx: string, budget: number) {
 
 /** Long, structured answers (a full explanation, a paper) need more time than a one-page OCR or a short reply. */
 const HEAVY: AiTask[] = ['explain', 'guessPaper', 'podcast', 'flashcards', 'mcqs', 'mindmap', 'summary', 'studyPlan', 'experiment', 'visual']
-const timeoutMs = (task: AiTask) => Number(process.env.AI_TIMEOUT_MS) || (HEAVY.includes(task) ? 40_000 : 25_000)
+const timeoutMs = (task: AiTask) => Number(process.env.AI_TIMEOUT_MS) || (HEAVY.includes(task) ? 60_000 : 35_000)
 /** Stay inside the serverless function's time limit (vercel.json maxDuration) across all attempts. */
-const TOTAL_BUDGET_MS = Number(process.env.AI_TOTAL_BUDGET_MS) || 55_000
+const TOTAL_BUDGET_MS = Number(process.env.AI_TOTAL_BUDGET_MS) || 120_000
 
 /** Keys that recently hit a rate limit are tried last for 60s (per warm serverless instance). */
 const cooldown = new Map<string, number>()
@@ -166,7 +166,13 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
     }
   }
 
-  const { system, user } = spec.build(payload)
+  let system: string
+  let user: string
+  try {
+    ;({ system, user } = spec.build(payload))
+  } catch (e) {
+    return { status: 400, body: { ok: false, task, error: `Bad request for ${task}: ${(e as Error).message}` } }
+  }
   const context = String(payload.context ?? '').slice(0, MAX_CONTEXT_CHARS)
   const hint = schemaHint(task)
   const images = spec.vision ? (payload.images ?? []).slice(0, 4) : undefined

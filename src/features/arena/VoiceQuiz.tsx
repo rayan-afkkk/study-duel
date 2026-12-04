@@ -188,7 +188,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
                   {phase === 'feedback' && (
                     <>
                       {chosen === q.answerIndex ? <CheckCircle2 className="h-6 w-6 text-success" /> : <XCircle className="h-6 w-6 text-coral" />}
-                      <span className="flex-1 text-sm">{chosen === q.answerIndex ? 'Correct!' : q.explanation}</span>
+                      <span className="flex-1 text-sm">{chosen === q.answerIndex ? 'Correct!' : q.explanation || `The answer is ${letter(q.answerIndex)}: ${q.options[q.answerIndex]}`}</span>
                       <Button size="sm" variant="coral" onClick={next}>
                         Next <SkipForward />
                       </Button>

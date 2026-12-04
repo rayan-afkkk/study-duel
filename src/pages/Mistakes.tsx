@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BookX, Check, Eye, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
@@ -104,8 +104,19 @@ function ReviseSession({ list, onExit }: { list: Mistake[]; onExit: () => void }
   const [show, setShow] = useState(false)
   const [got, setGot] = useState(0)
   const m = list[i]
+  const busy = useRef(false)
 
   const answer = async (ok: boolean) => {
+    // a quick double tap would otherwise count the same card twice
+    if (busy.current || !m) return
+    busy.current = true
+    try {
+      await answerCard(ok)
+    } finally {
+      busy.current = false
+    }
+  }
+  const answerCard = async (ok: boolean) => {
     if (ok) {
       await db.mistakes.update(m.id!, { resolved: 1 })
       setGot((g) => g + 1)

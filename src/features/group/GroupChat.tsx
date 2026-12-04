@@ -6,7 +6,7 @@ import type { User } from 'firebase/auth'
 import { CHAT_MAX, deleteMessage, sendMessage, setTyping, type ChatMessage, type Member } from '@/lib/groups'
 import { Button } from '@/components/ui/button'
 import { Avatar } from './Leaderboard'
-import { cn } from '@/lib/utils'
+import { cn, shortName } from '@/lib/utils'
 
 export type ChatList = (ChatMessage & { id: string })[]
 type Members = (Member & { id: string })[]
@@ -247,7 +247,7 @@ export function GroupChat({ gid, user, messages, members }: { gid: string; user:
                   ))}
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {typing.map((m) => m.name.split(' ')[0]).join(' & ')} {typing.length > 1 ? 'are' : 'is'} typing…
+                  {typing.map((m) => shortName(m.name)).join(' & ')} {typing.length > 1 ? 'are' : 'is'} typing…
                 </span>
               </motion.div>
             )}

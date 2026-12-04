@@ -65,18 +65,20 @@ export function useAiTask<T extends AiTask>(
     if (!docId) return
     let cancelled = false
     const id = ++reqId.current
-    getCached(task, docId, JSON.parse(paramsKey)).then((c) => {
-      if (cancelled || id !== reqId.current) return
-      if (c) {
-        setData(c)
-        setStatus('success')
-        optsRef.current.onData?.(c)
-      } else {
-        setData(undefined)
-        setStatus('idle')
-        if (optsRef.current.auto) run()
-      }
-    })
+    getCached(task, docId, JSON.parse(paramsKey))
+      .catch(() => undefined) // storage unavailable: just generate fresh
+      .then((c) => {
+        if (cancelled || id !== reqId.current) return
+        if (c) {
+          setData(c)
+          setStatus('success')
+          optsRef.current.onData?.(c)
+        } else {
+          setData(undefined)
+          setStatus('idle')
+          if (optsRef.current.auto) run()
+        }
+      })
     return () => {
       cancelled = true
     }

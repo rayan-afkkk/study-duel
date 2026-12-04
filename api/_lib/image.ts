@@ -8,7 +8,7 @@
 import type { ImageResponse } from '../../shared/schemas.js'
 import { maskKey, splitKeys } from './providers.js'
 
-const BUDGET_MS = 55_000
+const BUDGET_MS = 90_000
 const ATTEMPT_MS = 40_000
 const MAX_PROMPT = 2000
 

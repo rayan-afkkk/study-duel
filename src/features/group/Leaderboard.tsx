@@ -1,17 +1,27 @@
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Crown, Flame } from 'lucide-react'
 import type { Member } from '@/lib/groups'
 import { BADGES } from '@/lib/progress'
-import { cn, weekKey } from '@/lib/utils'
+import { cn, shortNames, weekKey } from '@/lib/utils'
 
 export const weekly = (m: Member) => (m.weekKey === weekKey() ? m.weeklyXp ?? 0 : 0)
 
 export function Avatar({ m, size = 40, className }: { m: Pick<Member, 'name' | 'photo'>; size?: number; className?: string }) {
-  return m.photo ? (
-    <img src={m.photo} referrerPolicy="no-referrer" alt="" style={{ width: size, height: size }} className={cn('rounded-full object-cover', className)} />
+  // a Google profile photo can fail to load (expired link, blocked, offline): fall back to the initial
+  const [broken, setBroken] = useState<string | null>(null)
+  return m.photo && broken !== m.photo ? (
+    <img
+      src={m.photo}
+      referrerPolicy="no-referrer"
+      alt=""
+      onError={() => setBroken(m.photo ?? null)}
+      style={{ width: size, height: size }}
+      className={cn('shrink-0 rounded-full object-cover', className)}
+    />
   ) : (
-    <span style={{ width: size, height: size }} className={cn('flex items-center justify-center rounded-full bg-ocean font-semibold', className)}>
-      {m.name.slice(0, 1).toUpperCase()}
+    <span style={{ width: size, height: size }} className={cn('flex shrink-0 items-center justify-center rounded-full bg-ocean font-semibold', className)}>
+      {(m.name || '?').trim().slice(0, 1).toUpperCase() || '?'}
     </span>
   )
 }
@@ -19,6 +29,7 @@ export function Avatar({ m, size = 40, className }: { m: Pick<Member, 'name' | '
 export function Leaderboard({ members, me }: { members: (Member & { id: string })[]; me?: string }) {
   const ranked = [...members].sort((a, b) => weekly(b) - weekly(a))
   const max = Math.max(1, ...ranked.map(weekly))
+  const labels = shortNames(ranked.map((m) => m.name))
   return (
     <div className="space-y-6">
       <div className="surface flex items-end justify-center gap-4 p-6 pt-10">
@@ -30,7 +41,7 @@ export function Leaderboard({ members, me }: { members: (Member & { id: string }
             <motion.div key={m.id} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 * (3 - pos) }} className="flex w-24 flex-col items-center md:w-32">
               {pos === 0 && <Crown className="mb-1 h-7 w-7 text-gold" />}
               <Avatar m={m} size={pos === 0 ? 64 : 52} className={cn('border-4', pos === 0 ? 'border-gold' : 'border-card')} />
-              <p className="mt-2 w-full truncate text-center text-sm font-semibold">{m.name.split(' ')[0]}</p>
+              <p className="mt-2 w-full truncate text-center text-sm font-semibold">{labels[pos]}</p>
               <p className="text-xs text-muted-foreground">{weekly(m)} XP</p>
               <motion.div
                 initial={{ height: 0 }}

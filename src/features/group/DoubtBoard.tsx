@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { doc, orderBy, query, updateDoc, type DocumentReference } from 'firebase/firestore'
+import { doc, orderBy, query, serverTimestamp, updateDoc, type DocumentReference } from 'firebase/firestore'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bot, Loader2, MessageCircle, RefreshCw, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PageBadge } from '@/components/DocViewer'
 import { Inline } from '@/components/RichText'
 import { Avatar } from './Leaderboard'
-import { relativeTime } from '@/lib/utils'
+import { relativeTime, shortName } from '@/lib/utils'
 
 type SharedList = (SharedMaterial & { id: string })[]
 
@@ -27,8 +27,9 @@ function answerWithAi(ref: DocumentReference, src: SharedMaterial, question: str
     .catch(() => updateDoc(ref, { aiStatus: 'error' }).catch(() => {}))
 }
 
-/** A doubt still "pending" after this long means the asker closed the app before the AI finished. */
-const STALE_MS = 90_000
+/** A doubt still "pending" after this long means the asker closed the app before the AI finished
+ *  (longer than the AI's own time limit, so a slow answer is never mistaken for a lost one). */
+const STALE_MS = 180_000
 
 export function DoubtBoard({ gid, user, shared }: { gid: string; user: User; shared: SharedList }) {
   const s = useSettings()
@@ -97,17 +98,18 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
   const [retrying, setRetrying] = useState(false)
   const src = shared.find((x) => x.id === d.sharedId)
   const mine = d.authorId === user.uid
-  const stale = d.aiStatus === 'pending' && !!d.createdAt && Date.now() - d.createdAt.toMillis() > STALE_MS
+  // the AI was asked when the doubt was posted, or again when the author pressed "Ask the AI again"
+  const askedMs = (d.aiAskedAt === undefined ? d.createdAt : d.aiAskedAt)?.toMillis()
+  const stale = d.aiStatus === 'pending' && askedMs !== undefined && Date.now() - askedMs > STALE_MS
   // re-check once the waiting time is up
   const [, tick] = useState(0)
-  const createdMs = d.createdAt?.toMillis()
   useEffect(() => {
-    if (d.aiStatus !== 'pending' || !createdMs) return
-    const ms = STALE_MS - (Date.now() - createdMs)
+    if (d.aiStatus !== 'pending' || askedMs === undefined) return
+    const ms = STALE_MS - (Date.now() - askedMs)
     if (ms <= 0) return
     const t = setTimeout(() => tick((x) => x + 1), ms + 200)
     return () => clearTimeout(t)
-  }, [d.aiStatus, createdMs])
+  }, [d.aiStatus, askedMs])
   const send = async () => {
     const t = reply.trim()
     if (!t || sending) return
@@ -125,7 +127,7 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
     if (!src) return
     setRetrying(true)
     const ref = doc(doubtsCol(gid), d.id)
-    await updateDoc(ref, { aiStatus: 'pending', aiAnswer: null }).catch(() => {})
+    await updateDoc(ref, { aiStatus: 'pending', aiAnswer: null, aiAskedAt: serverTimestamp() }).catch(() => {})
     await answerWithAi(ref, src, d.text, s.language)
     setRetrying(false)
   }
@@ -182,7 +184,7 @@ function DoubtCard({ gid, d, user, shared }: { gid: string; d: Doubt & { id: str
           <div key={r.id} className="flex gap-3">
             <Avatar m={{ name: r.authorName, photo: r.authorPhoto }} size={28} />
             <div className="rounded-2xl bg-secondary/60 px-4 py-2 text-sm">
-              <span className="font-semibold">{r.authorName.split(' ')[0]} </span>
+              <span className="font-semibold">{shortName(r.authorName)} </span>
               {r.text}
             </div>
           </div>

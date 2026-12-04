@@ -64,7 +64,8 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 | `EXTRA_PROVIDER_MODELS` | Model name(s) for it, comma-separated |
 | `EXTRA_PROVIDER_NAME` | Optional label for logs (e.g. `cerebras`) |
 | `EXTRA_PROVIDER_JSON_MODE` | `false` if that API rejects `response_format: json_object` |
-| `AI_TIMEOUT_MS` | Per-attempt timeout (default 25000); a whole request is capped at ~52 s to fit Vercel's 60 s limit |
+| `AI_TIMEOUT_MS` | Per-attempt timeout (default 60000 for long outputs like explanations and papers, 35000 for short ones) |
+| `AI_TOTAL_BUDGET_MS` | Time limit for one request across all providers (default 120000; the function may run 300 s, set in `vercel.json`) |
 | `ALLOWED_ORIGINS` | CORS for `/api/ai` (default `*`) |
 
 **How the fallback works** (`api/_lib/runner.ts`):
@@ -131,7 +132,7 @@ In emulator mode the sign-in card offers a **"sign in as test user"** box. Open 
 
 1. Push the repo to GitHub, then on <https://vercel.com/new> import it. Vercel detects **Vite**: build `npm run build`, output `dist`.
 2. Under **Settings → Environment Variables**, add every variable from `.env.example`. The `GEMINI_*`, `GROQ_*` and `EXTRA_*` ones must **not** have a `VITE_` prefix.
-3. Deploy. `api/ai.ts` becomes the serverless function (60 s max duration, set in `vercel.json`). All other routes rewrite to the SPA.
+3. Deploy. `api/ai.ts` becomes the serverless function (up to 300 s with Fluid compute, set in `vercel.json`). All other routes rewrite to the SPA.
 4. Add your `*.vercel.app` domain to Firebase **Authorized domains**.
 
 ### Importing into Lovable

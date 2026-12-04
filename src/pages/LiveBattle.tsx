@@ -26,7 +26,7 @@ import { ErrorCard } from '@/components/AsyncState'
 import { Avatar } from '@/features/group/Leaderboard'
 import { sfx } from '@/lib/sfx'
 import { awardXp, incMeta, recordAttempt } from '@/lib/progress'
-import { cn } from '@/lib/utils'
+import { cn, shortName } from '@/lib/utils'
 
 const TILES = [
   { bg: 'bg-[#E0533A]', shape: '▲' },
@@ -195,7 +195,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
                   {list.map((p) => (
                     <motion.div key={p.id} initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex items-center gap-2 rounded-full bg-card py-1.5 pl-1.5 pr-4">
                       <Avatar m={p} size={32} />
-                      <span className="text-sm font-semibold">{p.name.split(' ')[0]}</span>
+                      <span className="text-sm font-semibold">{shortName(p.name)}</span>
                     </motion.div>
                   ))}
                 </AnimatePresence>
@@ -206,7 +206,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
                 </Button>
               ) : (
                 <p className="mt-8 flex items-center justify-center gap-2 text-muted-foreground md:justify-start">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Waiting for {b.hostName.split(' ')[0]} to start…
+                  <Loader2 className="h-4 w-4 animate-spin" /> Waiting for {shortName(b.hostName)} to start…
                 </p>
               )}
             </div>
@@ -313,7 +313,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
         {b.status === 'final' && (
           <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
             <Crown className="h-14 w-14 text-gold" />
-            <h1 className="mt-2 text-6xl md:text-7xl">{list[0]?.id === uid ? 'You won! 🎉' : `${list[0]?.name.split(' ')[0] ?? 'Someone'} wins!`}</h1>
+            <h1 className="mt-2 text-6xl md:text-7xl">{list[0]?.id === uid ? 'You won! 🎉' : `${(list[0] && shortName(list[0].name)) || 'Someone'} wins!`}</h1>
             <div className="mt-10 flex items-end justify-center gap-3">
               {[1, 0, 2].map((pos) => {
                 const p = list[pos]
@@ -322,7 +322,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
                 return (
                   <motion.div key={p.id} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + (2 - pos) * 0.3 }} className="flex w-24 flex-col items-center md:w-32">
                     <Avatar m={p} size={pos === 0 ? 72 : 56} className={cn('border-4', pos === 0 ? 'border-gold' : 'border-card')} />
-                    <p className="mt-2 w-full truncate text-sm font-semibold">{p.name.split(' ')[0]}</p>
+                    <p className="mt-2 w-full truncate text-sm font-semibold">{shortName(p.name)}</p>
                     <p className="text-xs text-muted-foreground">{p.score} pts</p>
                     <motion.div
                       initial={{ height: 0 }}

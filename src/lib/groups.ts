@@ -349,6 +349,8 @@ export interface Doubt {
   aiAnswer?: { answer: string; citations: { page: number; quote: string }[] } | null
   aiStatus: 'pending' | 'done' | 'error' | 'none'
   createdAt?: Timestamp
+  /** when the author last asked the AI again (null while that write is still being saved) */
+  aiAskedAt?: Timestamp | null
 }
 
 export interface Reply {

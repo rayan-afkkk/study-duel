@@ -19,11 +19,12 @@ import {
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/layout/AppShell'
 import { TeacherAvatar } from '@/components/TeacherAvatar'
-import { loadDemoData, DEMO_ID } from '@/lib/demo'
+import { tryLoadDemo, DEMO_ID } from '@/lib/demo'
 import { displayName, signInWithGoogle, useAuth } from '@/lib/firebase'
 import { InAppBrowserNotice } from '@/components/InAppBrowserNotice'
 import { toast } from 'sonner'
 import { useState } from 'react'
+import { shortName } from '@/lib/utils'
 
 function GoogleIcon() {
   return (
@@ -64,8 +65,7 @@ export default function Landing() {
     }
   }
   const demo = async () => {
-    await loadDemoData()
-    nav(`/doc/${DEMO_ID}`)
+    if (await tryLoadDemo()) nav(`/doc/${DEMO_ID}`)
   }
   return (
     <div className="min-h-screen overflow-x-hidden">
@@ -79,7 +79,7 @@ export default function Landing() {
             <Button asChild>
               <Link to="/app">
                 {user.photoURL && <img src={user.photoURL} referrerPolicy="no-referrer" alt="" className="h-6 w-6 rounded-full" />}
-                Hi {displayName(user).split(' ')[0]} · Open app <ArrowRight />
+                Hi {shortName(displayName(user))} · Open app <ArrowRight />
               </Link>
             </Button>
           ) : enabled ? (

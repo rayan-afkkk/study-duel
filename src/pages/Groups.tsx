@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronRight, Loader2, Plus, Users } from 'lucide-react'
@@ -24,6 +24,7 @@ export default function Groups() {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const working = useRef(false)
 
   if (loading) return <Skeleton className="h-64" />
   if (!user)
@@ -35,6 +36,8 @@ export default function Groups() {
     )
 
   const doCreate = async () => {
+    if (working.current) return
+    working.current = true
     setBusy(true)
     try {
       const gid = await createGroup(name, user)
@@ -43,11 +46,14 @@ export default function Groups() {
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
+      working.current = false
       setBusy(false)
     }
   }
 
   const doJoin = async (c = code) => {
+    if (working.current) return
+    working.current = true
     setBusy(true)
     try {
       const gid = await joinGroupByCode(c, user)
@@ -56,6 +62,7 @@ export default function Groups() {
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
+      working.current = false
       setBusy(false)
     }
   }

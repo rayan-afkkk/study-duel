@@ -64,16 +64,26 @@ function waitFreeTurn(onWait?: (until: number) => void) {
 }
 
 async function fromServer(prompt: string): Promise<{ blob: Blob; model: string }> {
-  const res = await fetch(`${API_BASE}/api/image`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ prompt }),
-  })
+  // the server stops itself after ~90 s; this only guards against a connection that hangs
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 120_000)
   let json: ImageResponse
   try {
-    json = await res.json()
-  } catch {
-    throw new Error(`image server returned ${res.status}`)
+    const res = await fetch(`${API_BASE}/api/image`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+      signal: ctrl.signal,
+    })
+    try {
+      json = await res.json()
+    } catch {
+      throw new Error(`image server returned ${res.status}`)
+    }
+  } catch (e) {
+    throw ctrl.signal.aborted ? new Error('image server timed out') : e
+  } finally {
+    clearTimeout(timer)
   }
   if (!json.ok) throw new Error(json.error)
   const bytes = Uint8Array.from(atob(json.data), (c) => c.charCodeAt(0))
@@ -148,7 +158,8 @@ export function getImage(docId: string, prompt: string, variant = 0, onWait?: (u
       await waitFreeTurn(onWait)
       row = { ...(await fromPollinations(full, seed)), source: 'pollinations' }
     }
-    await db.images.put({ key, docId, ...row, createdAt: Date.now() })
+    // saving can fail when the browser's storage is full: still show the picture
+    await db.images.put({ key, docId, ...row, createdAt: Date.now() }).catch((e) => console.warn('[images] could not save picture:', e))
     return row.blob ? URL.createObjectURL(row.blob) : row.url!
   })()
   inflight.set(key, p)

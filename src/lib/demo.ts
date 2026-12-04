@@ -1,4 +1,5 @@
 /** "Load demo data" — inserts a full sample chapter with all AI content, no API calls. */
+import { toast } from 'sonner'
 import { db } from './db'
 import { chunkPage } from './ingest'
 import { putCached } from './aiClient'
@@ -120,4 +121,15 @@ export async function loadDemoData() {
   await seedDemoExtras()
   window.dispatchEvent(new CustomEvent(PROGRESS_EVENT))
   return DEMO_ID
+}
+
+/** Loads the demo chapter; on failure (storage full or blocked, e.g. some private windows) shows a clear message. */
+export async function tryLoadDemo(): Promise<boolean> {
+  try {
+    await loadDemoData()
+    return true
+  } catch {
+    toast.error('Could not load the demo chapter. Your browser storage may be full or blocked (private mode?).')
+    return false
+  }
 }

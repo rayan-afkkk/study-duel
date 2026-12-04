@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from './CallProvider'
-import { cn } from '@/lib/utils'
+import { cn, shortName } from '@/lib/utils'
 import type { CallParticipant } from '@/lib/call/CallManager'
 
 function Avatar({ p, active }: { p: CallParticipant; active: boolean }) {
@@ -27,7 +27,7 @@ function Avatar({ p, active }: { p: CallParticipant; active: boolean }) {
           </span>
         )}
       </div>
-      <span className="w-full truncate text-center text-[11px] text-muted-foreground">{p.connection === 'self' ? 'You' : p.name.split(' ')[0]}</span>
+      <span className="w-full truncate text-center text-[11px] text-muted-foreground">{p.connection === 'self' ? 'You' : shortName(p.name)}</span>
       {p.connection !== 'self' && p.connection !== 'connected' && <span className="text-[10px] text-gold">{p.connection}…</span>}
     </div>
   )
@@ -85,7 +85,7 @@ export function CallPanel() {
                 <button onClick={() => setBig(sharer.screen!)} className="group relative m-3 mb-0 block overflow-hidden rounded-2xl bg-black">
                   <Video stream={sharer.screen} className="aspect-video w-full object-contain" />
                   <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">
-                    {sharer.connection === 'self' ? 'You are sharing' : `${sharer.name.split(' ')[0]}'s screen`}
+                    {sharer.connection === 'self' ? 'You are sharing' : `${shortName(sharer.name)}'s screen`}
                   </span>
                   <Maximize2 className="absolute right-2 top-2 h-4 w-4 text-white opacity-0 transition group-hover:opacity-100" />
                 </button>

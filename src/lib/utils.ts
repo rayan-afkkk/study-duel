@@ -65,6 +65,33 @@ export const relativeTime = (ts: number) => {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+/** Titles that come before the name people actually use ("Muhammad Ali" → "Ali", "Syeda Fatima" → "Fatima"). */
+const NAME_PREFIXES = new Set(['muhammad', 'mohammad', 'muhammed', 'mohammed', 'mohamed', 'muhamad', 'mohd', 'md', 'm', 'syed', 'syeda', 'sayed', 'sayyed', 'sayyid', 'sayyida', 'hafiz', 'hafiza', 'mr', 'mrs', 'ms', 'miss', 'dr'])
+
+/** The short name to show for a person (their first real name). */
+export function shortName(full: string) {
+  const words = (full ?? '').trim().split(/\s+/).filter(Boolean)
+  return words.find((w) => !NAME_PREFIXES.has(w.toLowerCase().replace(/\.$/, ''))) ?? words[0] ?? ''
+}
+
+/** Short names that stay distinct inside one group: "Ali K.", "Ali R.", then numbers if still equal. */
+export function shortNames(names: string[]) {
+  const base = names.map(shortName)
+  const withInitial = base.map((b, i) => {
+    if (base.filter((x) => x === b).length < 2) return b
+    const words = names[i].trim().split(/\s+/)
+    const last = words.length > 1 ? words[words.length - 1] : ''
+    return last && last !== b ? `${b} ${last[0].toUpperCase()}.` : b
+  })
+  const seen = new Map<string, number>()
+  return withInitial.map((o) => {
+    if (withInitial.filter((x) => x === o).length < 2) return o
+    const n = (seen.get(o) ?? 0) + 1
+    seen.set(o, n)
+    return `${o} (${n})`
+  })
+}
+
 export const isUrduScript = (s: string) => /[؀-ۿ]/.test(s)
 
 export const letter = (i: number) => String.fromCharCode(65 + i)
@@ -79,13 +106,21 @@ export function isTypingTarget(target: EventTarget | null) {
 
 /** Downscale an image file to JPEG base64 (keeps request bodies well under serverless limits). */
 export async function imageToBase64(file: Blob, maxSide = 1600, quality = 0.85): Promise<{ mimeType: string; data: string; blob: Blob }> {
-  const bmp = await createImageBitmap(file)
+  let bmp: ImageBitmap
+  try {
+    bmp = await createImageBitmap(file)
+  } catch {
+    throw new Error('This photo could not be opened. Please use a JPG or PNG photo (on iPhone: Settings → Camera → Formats → Most Compatible).')
+  }
   const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * scale)
   canvas.height = Math.round(bmp.height * scale)
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  const blob: Blob = await new Promise((r) => canvas.toBlob((b) => r(b!), 'image/jpeg', quality))
+  bmp.close?.()
+  const blob: Blob = await new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('This photo is too large to process. Try a smaller photo.'))), 'image/jpeg', quality),
+  )
   const data = await new Promise<string>((resolve) => {
     const fr = new FileReader()
     fr.onload = () => resolve(String(fr.result).split(',')[1])
