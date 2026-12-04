@@ -91,7 +91,9 @@ async function callWithFallback(
       clearTimeout(timer)
     }
   }
-  for (const provider of providers) {
+  const queue = [...providers]
+  while (queue.length) {
+    const provider = queue.shift()!
     providerLoop: for (const key of orderKeys(provider.keys)) {
       const started = Date.now()
       try {
@@ -121,6 +123,13 @@ async function callWithFallback(
         attempts.push({ provider: provider.name, key: maskKey(key), error: msg.slice(0, 200) })
         console.warn(`[ai] ✗ ${provider.name} key ${maskKey(key)} → ${msg.slice(0, 160)}`)
         if (e instanceof ProviderError && e.status === 429) cooldown.set(key, Date.now() + COOLDOWN_MS)
+        // a timeout means this provider is slow right now: try a DIFFERENT provider next (e.g. Groq is very fast)
+        // rather than another model of the same one with only a few seconds left
+        if (aborted) {
+          const others = queue.filter((p) => p.name !== provider.name)
+          const same = queue.filter((p) => p.name === provider.name)
+          queue.splice(0, queue.length, ...others, ...same)
+        }
         // timeout / overloaded / model gone → another key won't help, go to the next model
         const retryable = !aborted && (!(e instanceof ProviderError) || e.retryable)
         if (!retryable) break

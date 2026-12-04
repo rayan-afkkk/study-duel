@@ -18,12 +18,20 @@ import { useState } from 'react'
 
 function Diagnostics() {
   const [errors, setErrors] = useState(getErrors)
+  const [open, setOpen] = useState(false)
   if (!errors.length) return null
+  // tucked away: these are hiccups the app already recovered from, only useful when reporting a problem
+  if (!open)
+    return (
+      <button onClick={() => setOpen(true)} className="mt-10 text-xs text-muted-foreground underline-offset-4 hover:underline">
+        Technical details ({errors.length})
+      </button>
+    )
   return (
     <div className="mt-10">
-      <p className="section-label mb-3">Diagnostics</p>
+      <p className="section-label mb-3">Technical details</p>
       <div className="surface space-y-3 p-5">
-        <p className="text-sm text-muted-foreground">The app recovered from these problems automatically. A screenshot of this box helps fix them.</p>
+        <p className="text-sm text-muted-foreground">StudyDuel recovered from these hiccups automatically. If something isn’t working, a screenshot of this box helps fix it.</p>
         {errors.map((e, i) => (
           <div key={i} className="rounded-2xl bg-secondary/60 p-3 font-mono text-[11px] leading-relaxed">
             <p className="text-coral">
