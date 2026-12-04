@@ -97,7 +97,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
               {questions.length} questions · timed · explanations for every wrong answer
             </p>
             <div className="mt-8 space-y-4 text-left">
-              <StudySettings compact />
+              <StudySettings compact stacked />
               <div>
                 <p className="section-label mb-2">Time per question</p>
                 <Segmented

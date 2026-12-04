@@ -121,7 +121,7 @@ export default function Profile() {
         </div>
         <div className="mt-6">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Level {stats?.level ?? 1} · XP balance</span>
+            <span className="text-muted-foreground">Level {stats?.level ?? 1} · Total XP</span>
             <span className="font-bold">{stats?.totalXp ?? 0}</span>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-secondary">

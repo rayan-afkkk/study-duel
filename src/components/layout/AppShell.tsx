@@ -121,7 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
                 <motion.div className="h-full rounded-full bg-primary" initial={{ width: 0 }} animate={{ width: `${stats.levelProgress * 100}%` }} />
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">🔥 {stats.streak}-day streak</p>
+              <p className="mt-3 text-xs text-muted-foreground">{stats.streak > 0 ? `🔥 ${stats.streak}-day streak` : 'Study today to start a streak'}</p>
             </div>
           )}
           <div className="flex items-center justify-between">
@@ -169,7 +169,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className={cn('transition-[padding] duration-300 ease-out', sidebar.hidden ? 'lg:pl-16' : 'lg:pl-[264px]')}>
-        <div className="mx-auto w-full max-w-6xl px-4 pb-32 pt-6 md:px-8 lg:pb-12 lg:pt-10">{children}</div>
+        {/* wide screens use the space: wider still when the sidebar is hidden */}
+        <div className={cn('mx-auto w-full px-4 pb-32 pt-6 md:px-8 lg:pb-12 lg:pt-10', sidebar.hidden ? 'max-w-[1680px] lg:px-12' : 'max-w-[1440px]')}>{children}</div>
       </main>
 
       {/* "Ask Ms. Noor" AI tutor — on every app page */}

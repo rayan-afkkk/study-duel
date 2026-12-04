@@ -36,14 +36,16 @@ function MapNode({ data }: NodeProps<Node<MapNodeData>>) {
       )}
       style={{ borderColor: d.depth === 0 ? 'transparent' : d.color, ['--tw-ring-color' as string]: d.color, maxWidth: d.tree ? 280 - d.depth * 30 : d.depth === 0 ? 240 : 180 }}
     >
-      <Handle type="target" position={d.tree ? Position.Left : Position.Top} className="!opacity-0" />
+      {/* radial map: lines join bubble centres (the bubble covers the end), so they never curl around a node */}
+      <Handle type="target" position={d.tree ? Position.Left : Position.Top} className="!opacity-0" style={d.tree ? undefined : CENTRE} />
       {d.label}
-      <Handle type="source" position={Position.Bottom} className="!opacity-0" style={d.tree ? { left: 18 } : undefined} />
+      <Handle type="source" position={Position.Bottom} className="!opacity-0" style={d.tree ? { left: 18 } : CENTRE} />
     </div>
   )
 }
 
 const nodeTypes = { map: MapNode }
+const CENTRE = { top: '50%', bottom: 'auto', left: '50%', transform: 'translate(-50%, -50%)' }
 
 const ROW = 60
 
@@ -154,7 +156,7 @@ function layout(data: MindmapData, selected?: string) {
       data: { label: b.label, color, depth: 1, selected: selected === b.id },
       origin: [0.5, 0.5],
     })
-    edges.push({ id: `${root.id}-${b.id}`, source: root.id, target: b.id, style: { stroke: color, strokeWidth: 3 } })
+    edges.push({ id: `${root.id}-${b.id}`, source: root.id, target: b.id, type: 'straight', style: { stroke: color, strokeWidth: 3 } })
     const kids = byParent.get(b.id) ?? []
     const wedge = ((Math.PI * 2) / n) * 0.85
     kids.forEach((k, j) => {
@@ -167,7 +169,7 @@ function layout(data: MindmapData, selected?: string) {
         data: { label: k.label, color, depth: 2, selected: selected === k.id },
         origin: [0.5, 0.5],
       })
-      edges.push({ id: `${b.id}-${k.id}`, source: b.id, target: k.id, style: { stroke: color, strokeWidth: 2, opacity: 0.7 } })
+      edges.push({ id: `${b.id}-${k.id}`, source: b.id, target: k.id, type: 'straight', style: { stroke: color, strokeWidth: 2, opacity: 0.7 } })
     })
   })
   return { nodes, edges }

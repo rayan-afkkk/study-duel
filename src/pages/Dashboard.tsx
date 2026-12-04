@@ -120,6 +120,7 @@ export default function Dashboard() {
             <span className="font-serif text-6xl leading-none">{stats?.weeklyXp ?? 0}</span>
             <span className="text-muted-foreground">XP</span>
           </div>
+          {stats && stats.weeklyXp === 0 && <p className="mt-1 text-xs text-muted-foreground">No XP yet this week. Finish a quiz or a focus session to start.</p>}
           <div className="mt-2 h-24 flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats?.dailyXp ?? []}>
@@ -158,7 +159,7 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {shown.map((d, i) => (
           <DocCard key={d.id} doc={d} snippet={snippets?.[d.id]} index={i} />
         ))}

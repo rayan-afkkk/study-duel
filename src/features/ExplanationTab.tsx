@@ -104,7 +104,7 @@ export function ExplanationTab({ doc }: { doc: StudyDoc }) {
                 </div>
               </div>
 
-              <div className={cn('prose-study mt-5', urdu && 'urdu')}>
+              <div className={cn('prose-study mt-5 max-w-[78ch]', urdu && 'urdu')}>
                 {paragraphs.map((sents, pi) => (
                   <p key={pi}>
                     {sents.map(({ text, idx }) => (

@@ -17,10 +17,10 @@ function changeLanguage(language: Language) {
 }
 
 /** Language / difficulty / SLO-vs-concept controls (feature 8 + 13). */
-export function StudySettings({ compact = false }: { compact?: boolean }) {
+export function StudySettings({ compact = false, stacked = false }: { compact?: boolean; stacked?: boolean }) {
   const s = useSettings()
   return (
-    <div className={compact ? 'grid gap-3 md:grid-cols-3' : 'space-y-6'}>
+    <div className={compact ? (stacked ? 'grid gap-3' : 'grid gap-3 md:grid-cols-3') : 'space-y-6'}>
       <div>
         {!compact && <p className="section-label mb-1 flex items-center gap-2"><Languages className="h-3.5 w-3.5" /> Study language</p>}
         {!compact && <p className="mb-3 text-xs text-muted-foreground">The language of your explanations, quizzes, podcast and Ms. Noor.</p>}
