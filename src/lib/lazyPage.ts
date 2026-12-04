@@ -55,6 +55,11 @@ export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ def
   return Page as unknown as T
 }
 
+/** React.lazy with the same retry + one-time reload when a file from an older deploy is gone. */
+export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return lazy(() => withRetry(load))
+}
+
 /** Fetch all page bundles when the browser is idle, so later navigation doesn't wait on the network. */
 export function preloadPages() {
   const run = () => loaders.forEach((l) => l().catch(() => {}))

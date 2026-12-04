@@ -114,7 +114,7 @@ export default function Groups() {
           <h3 className="text-3xl">Join with a code</h3>
           <p className="mt-1 text-sm text-muted-foreground">Enter the 6-digit invite code, or scan the group’s QR with your phone camera.</p>
           <CodeInput className="mt-6" value={code} onChange={setCode} onComplete={(c) => doJoin(c)} />
-          <Button className="mt-6 w-full" size="lg" disabled={busy || code.length !== 6} onClick={() => doJoin()}>
+          <Button className="mt-6 w-full" size="lg" disabled={busy || code.replace(/\D/g, '').length !== 6} onClick={() => doJoin()}>
             {busy ? <Loader2 className="animate-spin" /> : null} Join group
           </Button>
         </div>

@@ -54,7 +54,7 @@ export default function Join() {
       <h1 className="text-6xl">Join</h1>
       <p className="mt-2 text-muted-foreground">Enter the 6-digit code from your friend’s screen.</p>
       <CodeInput className="mt-8" value={code} onChange={setCode} onComplete={join} />
-      <Button className="mt-6 w-full" size="xl" variant="coral" disabled={busy || code.length !== 6} onClick={() => join(code)}>
+      <Button className="mt-6 w-full" size="xl" variant="coral" disabled={busy || code.replace(/\D/g, '').length !== 6} onClick={() => join(code)}>
         {busy && <Loader2 className="animate-spin" />} Let’s go
       </Button>
       {error && (

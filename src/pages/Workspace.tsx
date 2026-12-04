@@ -59,7 +59,9 @@ export default function Workspace() {
   const [params, setParams] = useSearchParams()
   const nav = useNavigate()
   const doc = useLiveQuery(() => db.documents.get(id), [id], null)
-  const tab = params.get('tab') ?? 'explain'
+  const asked = params.get('tab')
+  // an unknown or old tab name (e.g. from an old link) falls back to the explanation instead of a blank page
+  const tab = TABS.some((t) => t.id === asked) ? asked! : 'explain'
   const [showSettings, setShowSettings] = useState(false)
   const [share, setShare] = useState(false)
   const ready = useReadiness(id)

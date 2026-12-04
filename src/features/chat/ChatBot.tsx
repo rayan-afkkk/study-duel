@@ -93,7 +93,9 @@ export function ChatBot() {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
-  const [pending, setPending] = useState(false)
+  // which conversation is waiting for an answer (switching chapters mid-answer must not block the other chat)
+  const [pendingKey, setPendingKey] = useState<string | null>(null)
+  const pending = pendingKey === key
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const keyRef = useRef(key)
@@ -144,7 +146,7 @@ export function ChatBot() {
     setMessages(next)
     void saveChat(sendKey, next, docId)
     setInput('')
-    setPending(true)
+    setPendingKey(sendKey)
     const ctrl = new AbortController()
     abortRef.current = ctrl
     try {
@@ -158,14 +160,14 @@ export function ChatBot() {
       if (keyRef.current === sendKey) setMessages([...next, err])
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null
-      setPending(false)
+      setPendingKey((k) => (k === sendKey ? null : k))
     }
   }
 
   const stop = () => {
     abortRef.current?.abort()
     abortRef.current = null
-    setPending(false)
+    setPendingKey(null)
   }
 
   const retry = () => {

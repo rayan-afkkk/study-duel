@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazyRetry } from '@/lib/lazyPage'
 
 export type Subject = 'Physics' | 'Chemistry' | 'Biology'
 
@@ -20,7 +20,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: "Newton's laws, F = ma, weight components and friction on a ramp",
     keywords: ['force', 'friction', 'newton', 'incline', 'ramp', 'dynamics', 'f = ma', 'inertia', 'weight', 'mass', 'motion'],
-    Component: lazy(() => import('./Incline')),
+    Component: lazyRetry(() => import('./Incline')),
   },
   {
     id: 'pendulum',
@@ -28,7 +28,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Oscillations, time period, gravity and SHM',
     keywords: ['pendulum', 'oscillation', 'simple harmonic', 'shm', 'period', 'vibration', 'gravity'],
-    Component: lazy(() => import('./Pendulum')),
+    Component: lazyRetry(() => import('./Pendulum')),
   },
   {
     id: 'projectile',
@@ -36,7 +36,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Range, height and time of flight of a launched object',
     keywords: ['projectile', 'trajectory', 'kinematics', 'launch', 'range', 'velocity', 'acceleration', 'free fall'],
-    Component: lazy(() => import('./Projectile')),
+    Component: lazyRetry(() => import('./Projectile')),
   },
   {
     id: 'circuit',
@@ -44,7 +44,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Voltage, current, resistance and power in a simple circuit',
     keywords: ['current', 'voltage', 'resistance', 'ohm', 'circuit', 'electricity', 'electric', 'power', 'battery'],
-    Component: lazy(() => import('./Circuit')),
+    Component: lazyRetry(() => import('./Circuit')),
   },
   {
     id: 'waves',
@@ -52,7 +52,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Amplitude, frequency, wavelength and wave speed',
     keywords: ['wave', 'sound', 'frequency', 'wavelength', 'amplitude', 'light', 'vibration'],
-    Component: lazy(() => import('./Waves')),
+    Component: lazyRetry(() => import('./Waves')),
   },
   {
     id: 'lens',
@@ -60,7 +60,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Ray diagrams, real/virtual images, 1/f = 1/u + 1/v, magnification',
     keywords: ['lens', 'optics', 'refraction', 'image', 'focal', 'magnif', 'ray diagram', 'eye', 'camera', 'light'],
-    Component: lazy(() => import('./Lens')),
+    Component: lazyRetry(() => import('./Lens')),
   },
   {
     id: 'spring',
@@ -68,7 +68,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Spring extension F = kx, elastic limit and mass–spring oscillation',
     keywords: ['spring', 'hooke', 'elastic', 'extension', 'stretch', 'deformation', 'oscillation'],
-    Component: lazy(() => import('./Spring')),
+    Component: lazyRetry(() => import('./Spring')),
   },
   {
     id: 'halflife',
@@ -76,7 +76,7 @@ export const SIMS: SimDef[] = [
     subject: 'Physics',
     desc: 'Random decay of nuclei, half-life and the decay curve',
     keywords: ['radioactiv', 'half-life', 'half life', 'decay', 'nucle', 'isotope', 'alpha', 'beta', 'gamma', 'carbon dating'],
-    Component: lazy(() => import('./HalfLife')),
+    Component: lazyRetry(() => import('./HalfLife')),
   },
   // ---------- Chemistry ----------
   {
@@ -85,7 +85,7 @@ export const SIMS: SimDef[] = [
     subject: 'Chemistry',
     desc: 'Pressure, volume and temperature of a gas: PV = nRT',
     keywords: ['gas', 'pressure', 'boyle', 'charles', 'kinetic', 'volume', 'temperature', 'ideal gas'],
-    Component: lazy(() => import('./GasLaws')),
+    Component: lazyRetry(() => import('./GasLaws')),
   },
   {
     id: 'states',
@@ -93,7 +93,7 @@ export const SIMS: SimDef[] = [
     subject: 'Chemistry',
     desc: 'Particles in solids, liquids and gases; melting and boiling',
     keywords: ['states of matter', 'solid', 'liquid', 'melting', 'boiling', 'evaporation', 'particle', 'kinetic theory', 'matter'],
-    Component: lazy(() => import('./StatesOfMatter')),
+    Component: lazyRetry(() => import('./StatesOfMatter')),
   },
   {
     id: 'reaction',
@@ -101,7 +101,7 @@ export const SIMS: SimDef[] = [
     subject: 'Chemistry',
     desc: 'Collision theory: temperature, concentration and catalysts',
     keywords: ['rate of reaction', 'reaction rate', 'collision', 'catalyst', 'activation energy', 'concentration', 'kinetics'],
-    Component: lazy(() => import('./ReactionRate')),
+    Component: lazyRetry(() => import('./ReactionRate')),
   },
   {
     id: 'titration',
@@ -109,7 +109,7 @@ export const SIMS: SimDef[] = [
     subject: 'Chemistry',
     desc: 'pH, indicators, neutralisation and the titration curve',
     keywords: ['acid', 'base', 'alkali', 'ph', 'neutral', 'titration', 'indicator', 'salt'],
-    Component: lazy(() => import('./AcidBase')),
+    Component: lazyRetry(() => import('./AcidBase')),
   },
   {
     id: 'atom',
@@ -117,7 +117,7 @@ export const SIMS: SimDef[] = [
     subject: 'Chemistry',
     desc: 'Protons, neutrons, electron shells and valence electrons (Z = 1–20)',
     keywords: ['atom', 'atomic structure', 'electron', 'proton', 'neutron', 'shell', 'periodic table', 'valence', 'configuration', 'element'],
-    Component: lazy(() => import('./Atom')),
+    Component: lazyRetry(() => import('./Atom')),
   },
   // ---------- Biology ----------
   {
@@ -126,7 +126,7 @@ export const SIMS: SimDef[] = [
     subject: 'Biology',
     desc: 'Light, CO₂ and temperature as limiting factors (pondweed bubbles)',
     keywords: ['photosynthesis', 'chlorophyll', 'plant', 'leaf', 'limiting factor', 'glucose', 'oxygen', 'nutrition in plants'],
-    Component: lazy(() => import('./Photosynthesis')),
+    Component: lazyRetry(() => import('./Photosynthesis')),
   },
   {
     id: 'osmosis',
@@ -134,7 +134,7 @@ export const SIMS: SimDef[] = [
     subject: 'Biology',
     desc: 'Plant and animal cells in hypotonic, isotonic and hypertonic solutions',
     keywords: ['osmosis', 'diffusion', 'cell membrane', 'turgid', 'plasmolysis', 'transport', 'solution', 'cell'],
-    Component: lazy(() => import('./Osmosis')),
+    Component: lazyRetry(() => import('./Osmosis')),
   },
   {
     id: 'enzyme',
@@ -142,7 +142,7 @@ export const SIMS: SimDef[] = [
     subject: 'Biology',
     desc: 'Lock-and-key, optimum temperature and pH, denaturation',
     keywords: ['enzyme', 'digestion', 'active site', 'substrate', 'denature', 'protein', 'catalyst', 'biochemistry'],
-    Component: lazy(() => import('./Enzyme')),
+    Component: lazyRetry(() => import('./Enzyme')),
   },
   {
     id: 'heart',
@@ -150,7 +150,7 @@ export const SIMS: SimDef[] = [
     subject: 'Biology',
     desc: 'Double circulation, heart rate and cardiac output during exercise',
     keywords: ['heart', 'blood', 'circulat', 'transport in animals', 'pulse', 'artery', 'vein', 'exercise', 'respiration'],
-    Component: lazy(() => import('./Heart')),
+    Component: lazyRetry(() => import('./Heart')),
   },
   {
     id: 'ecosystem',
@@ -158,7 +158,7 @@ export const SIMS: SimDef[] = [
     subject: 'Biology',
     desc: 'Population cycles, food chains and ecosystems',
     keywords: ['ecosystem', 'population', 'predator', 'prey', 'food chain', 'food web', 'ecology', 'environment', 'community'],
-    Component: lazy(() => import('./Ecosystem')),
+    Component: lazyRetry(() => import('./Ecosystem')),
   },
 ]
 

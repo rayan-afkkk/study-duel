@@ -73,26 +73,65 @@ function treeLayout(data: MindmapData, selected?: string) {
   return { nodes, edges, height: y }
 }
 
+/**
+ * Root → branches → sub-topics, built defensively from AI output: a repeated id is shown once, self or looped
+ * parent links and nodes cut off from the root still appear, and extra levels are folded under their branch.
+ */
 function groups(data: MindmapData) {
-  const byParent = new Map<string | null, MindmapData['nodes']>()
-  // the AI sometimes repeats an id or points a node at itself: keep the first copy, treat self-links as top level
+  type MapItem = MindmapData['nodes'][number]
   const ids = new Set<string>()
   const list = data.nodes.filter((n) => {
     if (!n.id || ids.has(n.id)) return false
     ids.add(n.id)
     return true
   })
-  const parentOf = (n: MindmapData['nodes'][number]) => (n.parent && n.parent !== n.id && ids.has(n.parent) ? n.parent : null)
-  // a loop in the parent links can leave no top node at all: then the first node is the centre
-  const noRoot = !list.some((n) => parentOf(n) === null)
-  list.forEach((n, i) => {
-    const p = noRoot && i === 0 ? null : parentOf(n)
-    byParent.set(p, [...(byParent.get(p) ?? []), n])
-  })
-  const roots = byParent.get(null) ?? []
-  const root = roots[0]
-  // extra roots become branches
-  const branches = root ? [...(byParent.get(root.id) ?? []), ...roots.slice(1)] : []
+  const byId = new Map(list.map((n) => [n.id, n]))
+  const parentOf = (n: MapItem) => (n.parent && n.parent !== n.id && ids.has(n.parent) ? n.parent : null)
+  const tops = list.filter((n) => parentOf(n) === null)
+  const root: MapItem | undefined = tops[0] ?? list[0]
+  const byParent = new Map<string | null, MapItem[]>()
+  const branches: MapItem[] = []
+  if (!root) return { root, branches, byParent }
+
+  const placed = new Set<string>([root.id])
+  const isBranch = (id: string) => branches.some((b) => b.id === id)
+  const addBranch = (n: MapItem) => {
+    if (placed.has(n.id)) return
+    placed.add(n.id)
+    branches.push(n)
+  }
+  // the branch a node hangs from (walking up its parents, stopping at loops)
+  const branchOf = (n: MapItem) => {
+    const walked = new Set<string>()
+    let cur: MapItem | undefined = n
+    while (cur && !walked.has(cur.id)) {
+      walked.add(cur.id)
+      const p = parentOf(cur)
+      if (!p || p === root.id) return undefined
+      if (isBranch(p)) return p
+      cur = byId.get(p)
+    }
+    return undefined
+  }
+  const placeKids = () => {
+    for (const n of list) {
+      if (placed.has(n.id)) continue
+      const b = branchOf(n)
+      if (!b) continue
+      placed.add(n.id)
+      byParent.set(b, [...(byParent.get(b) ?? []), n])
+    }
+  }
+
+  for (const n of list) if (parentOf(n) === root.id) addBranch(n)
+  for (const n of tops) addBranch(n) // extra top-level nodes become branches
+  placeKids()
+  // whatever is still left is cut off from the root (e.g. two nodes pointing at each other): give it a branch
+  for (const n of list) {
+    if (placed.has(n.id)) continue
+    addBranch(n)
+    placeKids()
+  }
   return { root, branches, byParent }
 }
 
