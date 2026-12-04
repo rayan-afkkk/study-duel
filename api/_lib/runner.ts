@@ -67,6 +67,8 @@ function trimContext(ctx: string, budget: number) {
   return `${ctx.slice(0, head)}\n\n[… middle of document trimmed for length …]\n\n${ctx.slice(-(budget - head))}`
 }
 
+/** quick tasks: summaries, maps, plans, page reading, podcast scripts, flashcards — the lite model answers 2–3× faster */
+const QUICK: AiTask[] = ['summary', 'mindmap', 'studyPlan', 'ocr', 'pickSimulation', 'podcast', 'flashcards']
 const CAREFUL: AiTask[] = ['mcqs', 'grade', 'explainBack', 'guessPaper', 'doubt']
 
 /** Long, structured answers (a full explanation, a paper) need more time than a one-page OCR or a short reply. */
@@ -173,6 +175,8 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
 
   let providers = getProviders()
   if (spec.vision) providers = providers.filter((p) => p.vision)
+  // speed: tasks that don't need the strongest model try the fast "lite" model first (others stay as backup)
+  if (QUICK.includes(task)) providers = [...providers.filter((p) => /lite/i.test(p.model)), ...providers.filter((p) => !/lite/i.test(p.model))]
   if (!providers.length) {
     return {
       status: 503,

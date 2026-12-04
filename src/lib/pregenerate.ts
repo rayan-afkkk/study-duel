@@ -20,6 +20,9 @@ export function pregenerate(docId: string) {
     const steps: (() => Promise<unknown>)[] = [
       () => generate('explain', { docId, params: P.explain(s) }),
       async () => saveDeck(docId, await generate('flashcards', { docId, params: P.flashcards(s) })),
+      // these run on the fast "lite" model, which has its own free quota, so they don't slow anything else
+      () => generate('summary', { docId, params: P.summary(s) }),
+      () => generate('mindmap', { docId, params: P.mindmap(s) }),
     ]
     for (const step of steps) {
       try {
