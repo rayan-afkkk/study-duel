@@ -149,7 +149,7 @@ export default function Landing() {
               <AudioLines className="h-4 w-4 text-coral" /> Voice calls & screen share
             </span>
             <span className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-coral" /> Groups of 3
+              <Users className="h-4 w-4 text-coral" /> Groups of up to 10
             </span>
             <span className="flex items-center gap-2">
               <Brain className="h-4 w-4 text-coral" /> Works offline with demo

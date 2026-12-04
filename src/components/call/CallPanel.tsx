@@ -1,9 +1,9 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Volume2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video as VideoIcon, VideoOff, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useCall } from './CallProvider'
 import { cn, shortName } from '@/lib/utils'
-import type { CallParticipant } from '@/lib/call/CallManager'
+import { MAX_CALL, type CallParticipant } from '@/lib/call/CallManager'
 
 function Avatar({ p, active }: { p: CallParticipant; active: boolean }) {
   return (
@@ -41,9 +41,40 @@ function Video({ stream, className }: { stream: MediaStream; className?: string 
   return <video ref={ref} autoPlay playsInline muted className={className} />
 }
 
+/** One person in the video grid: their camera, or their initial when the camera is off. */
+function Tile({ p, active, onOpen }: { p: CallParticipant; active: boolean; onOpen: (s: MediaStream) => void }) {
+  const self = p.connection === 'self'
+  return (
+    <button
+      onClick={() => p.video && onOpen(p.video)}
+      className={cn('relative aspect-video overflow-hidden rounded-2xl bg-secondary transition', active && 'ring-2 ring-success')}
+      aria-label={`${self ? 'You' : p.name}${p.video ? ' — enlarge video' : ''}`}
+    >
+      {p.video ? (
+        <Video stream={p.video} className={cn('h-full w-full object-cover', self && '-scale-x-100')} />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center">
+          {p.photo ? (
+            <img src={p.photo} referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" alt="" />
+          ) : (
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ocean text-base font-semibold">{p.name.slice(0, 1).toUpperCase()}</span>
+          )}
+        </span>
+      )}
+      <span className="absolute bottom-1.5 left-1.5 flex max-w-[85%] items-center gap-1 truncate rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">
+        {p.muted && <MicOff className="h-2.5 w-2.5 shrink-0" />}
+        {self ? 'You' : shortName(p.name)}
+      </span>
+      {!self && p.connection !== 'connected' && <span className="absolute right-1.5 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-gold">{p.connection}…</span>}
+    </button>
+  )
+}
+
 /** Floating, draggable, minimisable call panel — keep studying during the call. */
 export function CallPanel() {
-  const { state, groupName, leave, toggleMute, toggleShare, manager } = useCall()
+  const { state, groupName, leave, toggleMute, toggleShare, toggleCamera, manager } = useCall()
+  const anyVideo = state.participants.some((p) => p.video)
+  const canCamera = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
   const [min, setMin] = useState(false)
   const [big, setBig] = useState<MediaStream | null>(null)
   const drag = useDragControls()
@@ -59,7 +90,7 @@ export function CallPanel() {
         dragMomentum={false}
         initial={{ opacity: 0, y: 40, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="fixed bottom-24 right-4 z-50 w-[min(92vw,340px)] overflow-hidden rounded-3xl border bg-card/95 shadow-2xl backdrop-blur-xl lg:bottom-6 lg:right-6"
+        className={cn('fixed bottom-24 right-4 z-50 overflow-hidden', anyVideo ? 'w-[min(94vw,440px)]' : 'w-[min(92vw,340px)]', 'rounded-3xl border bg-card/95 shadow-2xl backdrop-blur-xl lg:bottom-6 lg:right-6')}
       >
         <div onPointerDown={(e) => drag.start(e)} className="flex cursor-grab touch-none items-center gap-2 border-b px-4 py-2.5 active:cursor-grabbing">
           <GripHorizontal className="h-4 w-4 text-muted-foreground" />
@@ -68,7 +99,7 @@ export function CallPanel() {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
           </span>
           <span className="flex-1 truncate text-sm font-semibold">{state.status === 'joining' ? 'Connecting…' : groupName ?? 'Group call'}</span>
-          <span className="text-xs text-muted-foreground">{state.participants.length}/3</span>
+          <span className="text-xs text-muted-foreground">{state.participants.length}/{MAX_CALL}</span>
           <button onClick={() => setMin(!min)} className="rounded-full p-1 hover:bg-secondary" aria-label={min ? 'Expand' : 'Minimise'}>
             {min ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
@@ -90,7 +121,14 @@ export function CallPanel() {
                   <Maximize2 className="absolute right-2 top-2 h-4 w-4 text-white opacity-0 transition group-hover:opacity-100" />
                 </button>
               )}
-              <div className="flex justify-center gap-3 px-4 py-4">
+              {anyVideo ? (
+                <div className={cn('grid max-h-[52vh] gap-2 overflow-y-auto p-3', state.participants.length > 1 && 'grid-cols-2')}>
+                  {state.participants.map((p) => (
+                    <Tile key={p.uid} p={p} active={state.activeSpeaker === p.uid} onOpen={setBig} />
+                  ))}
+                </div>
+              ) : (
+              <div className="flex flex-wrap justify-center gap-3 px-4 py-4">
                 {state.participants.map((p) => (
                   <Avatar key={p.uid} p={p} active={state.activeSpeaker === p.uid} />
                 ))}
@@ -98,6 +136,7 @@ export function CallPanel() {
                   <p className="self-center text-xs text-muted-foreground">Waiting for friends to join…</p>
                 )}
               </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -109,6 +148,15 @@ export function CallPanel() {
           >
             {state.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
           </button>
+          {canCamera && (
+            <button
+              onClick={toggleCamera}
+              className={cn('flex h-11 w-11 items-center justify-center rounded-full transition', state.camera ? 'bg-success text-white' : 'bg-secondary hover:bg-accent')}
+              aria-label={state.camera ? 'Turn camera off' : 'Turn camera on'}
+            >
+              {state.camera ? <VideoIcon className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+            </button>
+          )}
           {canShare && (
             <button
               onClick={toggleShare}

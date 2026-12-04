@@ -1,6 +1,6 @@
 # StudyDuel ⚔️📚
 
-An AI study platform in the spirit of NotebookLM, built for Pakistani students (Matric, FSc, O-Levels). It adds group study, live battles between friends, and in-app voice calls with screen sharing.
+An AI study platform in the spirit of NotebookLM, built for Pakistani students (Matric, FSc, O-Levels). It adds group study, live battles between friends, and in-app video calls with screen sharing. Groups hold up to 10 members, and students can pick one of 10 colour themes (each with light and dark versions).
 
 Drop in a chapter (PDF, photos of book pages, or pasted notes) and StudyDuel turns it into a complete study kit:
 
@@ -26,7 +26,7 @@ Content is available in **English, Urdu or Roman Urdu**.
 | Cloud | **Firebase** only for Google Auth and Firestore (groups, members, battles, doubts, focus room, call signaling) |
 | AI | Vercel serverless function `/api/ai`: Gemini → Groq → optional OpenAI-compatible provider, with multi-key fallback and zod validation |
 | Docs | pdf.js (in-browser extraction and page rendering) |
-| Media | WebRTC mesh calls and `getDisplayMedia` screen share; Web Speech API for TTS and STT; WebAudio sound effects |
+| Media | WebRTC mesh calls (voice, camera video, `getDisplayMedia` screen share); Web Speech API for TTS and STT; WebAudio sound effects |
 | Visuals | Mermaid (diagrams), React Flow (mind map), Recharts (charts), canvas simulations |
 
 ---
@@ -146,7 +146,9 @@ The stack is standard Vite + React + TS + Tailwind + shadcn/ui (`components.json
 
 ## 5. Voice calls & TURN
 
-Calls use a WebRTC **mesh** (max 3 people, one peer connection per pair) with the "perfect negotiation" pattern. That lets screen share be added mid-call via `addTrack`/`replaceTrack` and renegotiation.
+Calls use a WebRTC **mesh** (up to 8 people, one peer connection per pair). Each connection is set up once with fixed lanes (audio, camera, screen), so turning the camera or screen share on and off only swaps the picture (`replaceTrack`) and never renegotiates. Only the peer with the smaller uid makes offers; the other asks with a `please-offer` signal, so offers can never cross. Video quality (bitrate, resolution, frame rate) adapts to the number of people, VP9 is preferred, and a watchdog re-offers if a connection never starts.
+
+Groups hold up to 10 members (`MAX_MEMBERS` in `lib/groups.ts` and the `memberIds.size() <= 10` rule in `firestore.rules` — publish the rules after changing them).
 
 - **Signaling** lives in `groups/{gid}/calls/live/{participants,signals}`. Each join uses a fresh session id, so stale signals are ignored.
 - **Cleanup:** each user's signals are deleted when they leave, crashed participants are pruned by heartbeat, and the last person out deletes the call.
@@ -195,7 +197,7 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 26 | Doubt board (AI answers first, with citations) | `features/group/DoubtBoard.tsx` |
 | 27 | Focus room (shared Pomodoro) | `features/group/FocusRoom.tsx` |
 | 28 | Weekly report card | `features/group/ReportCard.tsx` |
-| 29–33 | Voice call, screen share, Firestore signaling, STUN/TURN, floating panel | `lib/call/CallManager.ts`, `components/call/*` |
+| 29–33 | Voice + video call, screen share, Firestore signaling, STUN/TURN, floating panel | `lib/call/CallManager.ts`, `components/call/*` |
 | 34 | Pictures: chapter explained as an illustrated storyboard (Cloudflare → Gemini → Pollinations) | `features/VisualTab.tsx`, `api/image.ts`, `lib/images.ts` |
 | 35 | Group chat (real-time, typing indicator, unread badge) | `features/group/GroupChat.tsx` |
 | 36 | **Ask Ms. Noor** — AI tutor chatbot on every page: answers from the open chapter with "Page X" citations, general tutor + app guide elsewhere, follow-up suggestions, buttons that open the right tool, voice input + read aloud, history saved per chapter | `features/chat/ChatBot.tsx`, `lib/chat.ts`, `chat` task in `api/_lib/tasks.ts` |

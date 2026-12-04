@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Segmented } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { StudySettings } from '@/components/StudySettings'
+import { ThemePicker } from '@/components/ThemePicker'
 import { useStats } from '@/hooks/useStats'
 import { setSettings, useSettings } from '@/lib/settings'
 import { displayName, signInWithGoogle, signOut, useAuth } from '@/lib/firebase'
@@ -141,7 +142,10 @@ export default function Profile() {
           { value: 'dark', label: 'Dark', icon: <Moon /> },
         ]}
       />
-      <p className="mt-3 text-sm text-muted-foreground">Choose how StudyDuel looks. System follows your device.</p>
+      <p className="mt-3 text-sm text-muted-foreground">Choose light or dark. System follows your device.</p>
+
+      <p className="section-label mb-3 mt-10">Colour theme</p>
+      <ThemePicker />
 
       <p className="section-label mb-3 mt-10">Study preferences</p>
       <StudySettings />
@@ -169,7 +173,7 @@ export default function Profile() {
             if (await tryLoadDemo()) nav(`/doc/${DEMO_ID}`)
           }}
         />
-        <Row icon={<Users />} title="Groups & battles" sub="Study with up to 2 friends" onClick={() => nav('/groups')} />
+        <Row icon={<Users />} title="Groups & battles" sub="Study with up to 9 friends" onClick={() => nav('/groups')} />
         <Row icon={<PlayCircle />} title="View landing page" onClick={() => nav('/')} />
         {user && <Row icon={<LogOut />} title="Sign out" danger onClick={() => signOut()} />}
         <Row icon={<Trash2 />} title="Delete local data" danger onClick={clearAll} />

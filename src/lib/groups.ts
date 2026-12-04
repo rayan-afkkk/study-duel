@@ -40,7 +40,7 @@ import { newCardFields } from './sm2'
 import { uid as makeId, weekKey } from './utils'
 import type { Mcq } from '@shared/schemas'
 
-export const MAX_MEMBERS = 3
+export const MAX_MEMBERS = 10
 
 export interface Group {
   name: string

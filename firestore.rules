@@ -43,7 +43,7 @@ service cloud.firestore {
           && request.resource.data.memberIds.hasAll(resource.data.memberIds)
           && me() in request.resource.data.memberIds
           && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
-          && request.resource.data.memberIds.size() <= 3)
+          && request.resource.data.memberIds.size() <= 10)
         // 3) leave: a member removes ONLY themselves (ownership may pass to a remaining member)
         || (me() in resource.data.memberIds
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'ownerId'])

@@ -12,11 +12,12 @@ interface CallCtx {
   leave: () => Promise<void>
   toggleMute: () => void
   toggleShare: () => void
+  toggleCamera: () => void
   manager?: CallManager
 }
 
-const IDLE: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false }
-const Ctx = createContext<CallCtx>({ state: IDLE, start: async () => {}, leave: async () => {}, toggleMute: () => {}, toggleShare: () => {} })
+const IDLE: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false }
+const Ctx = createContext<CallCtx>({ state: IDLE, start: async () => {}, leave: async () => {}, toggleMute: () => {}, toggleShare: () => {}, toggleCamera: () => {} })
 export const useCall = () => useContext(Ctx)
 
 /** Mounted at the app root so a call keeps running while you navigate and study. */
@@ -48,7 +49,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       try {
         await m.join()
       } catch (e) {
-        toast.error((e as Error).message === 'mic' ? 'Microphone permission is needed for voice calls.' : `Could not join call: ${(e as Error).message}`)
+        const msg = (e as Error).message
+        toast.error(msg === 'mic' ? 'Microphone permission is needed for voice calls.' : msg === 'full' ? 'This call is full right now.' : `Could not join call: ${msg}`)
         await leave()
       }
     },
@@ -68,6 +70,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     manager: mgr.current,
     toggleMute: () => mgr.current?.toggleMute(),
     toggleShare: () => (state.sharing ? mgr.current?.stopShare() : mgr.current?.startShare()),
+    toggleCamera: () => (state.camera ? mgr.current?.stopCamera() : mgr.current?.startCamera()),
   }
 
   return (

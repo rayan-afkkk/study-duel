@@ -1,12 +1,13 @@
 /**
- * WebRTC mesh voice call (max 3 people) with screen sharing, signaled through Firestore:
+ * WebRTC mesh call (voice, camera video and screen sharing, up to MAX_CALL people), signaled through Firestore:
  *
  * groups/{gid}/calls/live                       → { active, startedBy, startedAt }
  * groups/{gid}/calls/live/participants/{uid}    → { name, photo, session, muted, sharing, lastSeen }
  * groups/{gid}/calls/live/signals/{id}          → { from, to, fromSession, toSession, type, sdp?, candidate?, ts }
  *
- * Uses the "perfect negotiation" pattern so both peers can (re)negotiate at any time — needed when a
- * screen-share track is added mid-call. The peer with the lower uid is "impolite".
+ * Like Meet / Zoom clients: each connection has fixed lanes (audio, camera, screen) set up once, so turning the
+ * camera or screen share on and off just swaps the picture — no renegotiation, nothing to collide. Only the peer
+ * with the lower uid ever makes offers; video quality adapts to the number of people; VP9 is preferred.
  */
 import {
   collection,
@@ -37,6 +38,8 @@ export interface CallParticipant {
   connection: RTCPeerConnectionState | 'self'
   stream?: MediaStream
   screen?: MediaStream
+  /** camera video, when they turned it on */
+  video?: MediaStream
 }
 
 export interface CallSnapshot {
@@ -45,6 +48,7 @@ export interface CallSnapshot {
   participants: CallParticipant[]
   muted: boolean
   sharing: boolean
+  camera: boolean
   activeSpeaker?: string
   /** the browser blocked call audio until the user taps */
   audioBlocked?: boolean
@@ -53,15 +57,24 @@ export interface CallSnapshot {
 interface Peer {
   pc: RTCPeerConnection
   session: string
+  /**
+   * Only ONE side of each connection ever makes offers (the one with the smaller id), so two offers can never
+   * cross. The other side asks for one ("please-offer") when it needs a change.
+   */
+  offerer: boolean
   makingOffer: boolean
-  ignoreOffer: boolean
-  polite: boolean
   pendingCandidates: RTCIceCandidateInit[]
   audio?: HTMLAudioElement
   stream?: MediaStream
-  screen?: MediaStream
-  screenSender?: RTCRtpSender
+  /** fixed video lanes, set up once: camera and screen are switched by swapping the picture, never renegotiated */
+  cameraTx?: RTCRtpTransceiver
+  screenTx?: RTCRtpTransceiver
+  cameraIn?: MediaStream
+  screenIn?: MediaStream
   analyser?: AnalyserNode
+  watchdog?: ReturnType<typeof setInterval>
+  lastAsk?: number
+  negotiate?: () => Promise<void>
 }
 
 interface RemoteInfo {
@@ -71,10 +84,48 @@ interface RemoteInfo {
   session: string
   muted: boolean
   sharing: boolean
+  camera?: boolean
+  cameraStreamId?: string | null
+  screenStreamId?: string | null
   lastSeen?: number
 }
 
 const STALE_MS = 45_000
+/** most people in one call: every phone sends its audio (and video) to everyone else */
+export const MAX_CALL = 8
+
+/**
+ * Like Meet / Zoom: video quality adapts to how many people are in the call, so phones and slow
+ * connections keep up (each extra person means one more upload in a peer-to-peer call).
+ */
+function videoQuality(peers: number) {
+  if (peers <= 1) return { maxBitrate: 1_200_000, scaleResolutionDownBy: 1, maxFramerate: 30 }
+  if (peers <= 3) return { maxBitrate: 600_000, scaleResolutionDownBy: 1.5, maxFramerate: 24 }
+  return { maxBitrate: 250_000, scaleResolutionDownBy: 2.5, maxFramerate: 15 }
+}
+
+/** Prefer the modern codecs Meet uses (VP9, then VP8 / H.264) where the browser offers them. */
+function preferCodecs(t: RTCRtpTransceiver) {
+  try {
+    const caps = RTCRtpSender.getCapabilities?.('video')?.codecs
+    if (!caps || !('setCodecPreferences' in t)) return
+    const rank = (m: string) => (/vp9/i.test(m) ? 0 : /vp8/i.test(m) ? 1 : /h264/i.test(m) ? 2 : 3)
+    t.setCodecPreferences([...caps].sort((a, b) => rank(a.mimeType) - rank(b.mimeType)))
+  } catch {
+    /* older browser: keep its default */
+  }
+}
+
+async function tuneVideo(sender: RTCRtpSender, peers: number) {
+  try {
+    const params = sender.getParameters()
+    if (!params.encodings?.length) params.encodings = [{}]
+    Object.assign(params.encodings[0], videoQuality(peers))
+    await sender.setParameters(params)
+  } catch {
+    /* not negotiated yet: tuned again on the next change */
+  }
+}
 
 export function iceServers(): RTCIceServer[] {
   const servers: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]
@@ -118,7 +169,8 @@ export class CallManager {
   private levels = new Map<string, number>()
   private heartbeat?: ReturnType<typeof setInterval>
   private meter?: ReturnType<typeof setInterval>
-  private state: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false }
+  private state: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false }
+  private camera?: MediaStream
   private ice: RTCIceServer[] = iceServers()
   private listeners = new Set<(s: CallSnapshot) => void>()
 
@@ -154,6 +206,12 @@ export class CallManager {
     this.ice = await loadIceServers()
 
     await this.cleanupMySignals()
+    const inCall = (await getDocs(this.participantsCol())).docs.filter((d) => d.id !== this.me.uid && Date.now() - (d.data().lastSeen ?? 0) < STALE_MS)
+    if (inCall.length >= MAX_CALL) {
+      this.local.getTracks().forEach((t) => t.stop())
+      this.patch({ status: 'error', error: `This call is full (max ${MAX_CALL} people).` })
+      throw new Error('full')
+    }
     await setDoc(this.base(), { active: true, startedBy: this.me.uid, startedAt: serverTimestamp() }, { merge: true })
     await this.writePresence()
 
@@ -213,6 +271,9 @@ export class CallManager {
       session: this.session,
       muted: this.state.muted,
       sharing: this.state.sharing,
+      camera: this.state.camera,
+      cameraStreamId: this.camera?.id ?? null,
+      screenStreamId: this.screen?.id ?? null,
       lastSeen: Date.now(),
     })
   }
@@ -242,13 +303,17 @@ export class CallManager {
 
   private createPeer(remoteUid: string, session: string) {
     const pc = new RTCPeerConnection({ iceServers: this.ice })
-    const peer: Peer = { pc, session, makingOffer: false, ignoreOffer: false, polite: this.me.uid > remoteUid, pendingCandidates: [] }
+    const offerer = this.me.uid < remoteUid
+    const peer: Peer = { pc, session, offerer, makingOffer: false, pendingCandidates: [] }
     this.peers.set(remoteUid, peer)
 
     this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!))
-    if (this.screen) peer.screenSender = pc.addTrack(this.screen.getVideoTracks()[0], this.screen)
+    // the offerer creates the two video lanes; the other side adopts them when the first offer arrives
+    if (offerer) this.useLanes(peer, pc.addTransceiver('video', { direction: 'sendrecv' }), pc.addTransceiver('video', { direction: 'sendrecv' }))
 
-    pc.onnegotiationneeded = async () => {
+    const negotiate = async () => {
+      if (!peer.offerer) return this.askForOffer(remoteUid, peer)
+      if (peer.makingOffer || pc.signalingState !== 'stable') return
       try {
         peer.makingOffer = true
         await pc.setLocalDescription()
@@ -259,12 +324,18 @@ export class CallManager {
         peer.makingOffer = false
       }
     }
+    peer.negotiate = negotiate
+    pc.onnegotiationneeded = negotiate
+    // safety net: if the call never got going (a lost message), ask again every few seconds
+    peer.watchdog = setInterval(() => {
+      if (pc.signalingState === 'stable' && !pc.remoteDescription) void negotiate()
+    }, 3000)
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) this.send(remoteUid, { type: 'candidate', candidate: JSON.stringify(candidate.toJSON()) })
     }
     pc.ontrack = ({ track, streams }) => {
-      const stream = streams[0] ?? new MediaStream([track])
       if (track.kind === 'audio') {
+        const stream = streams[0] ?? new MediaStream([track])
         peer.stream = stream
         if (!peer.audio) {
           peer.audio = new Audio()
@@ -277,25 +348,42 @@ export class CallManager {
         })
         peer.analyser = this.analyse(stream)
       } else {
-        peer.screen = stream
-        track.onended = () => {
-          peer.screen = undefined
-          this.emit()
-        }
-        stream.onremovetrack = () => {
-          peer.screen = undefined
-          this.emit()
-        }
+        // video lanes: shown whenever pictures arrive (a muted track means nothing is being sent)
+        track.onmute = () => this.emit()
+        track.onunmute = () => this.emit()
       }
       this.emit()
     }
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') pc.restartIce()
+      if (pc.connectionState === 'failed') {
+        if (peer.offerer) pc.restartIce()
+        else this.askForOffer(remoteUid, peer, true)
+      }
       this.emit()
     }
   }
 
-  private async handleSignal(s: { from: string; fromSession: string; type: string; sdp?: string; candidate?: string }) {
+  /** Take these two video transceivers as this connection's camera and screen lanes and put our current pictures in. */
+  private useLanes(peer: Peer, cam: RTCRtpTransceiver, scr: RTCRtpTransceiver) {
+    peer.cameraTx = cam
+    peer.screenTx = scr
+    cam.direction = 'sendrecv'
+    scr.direction = 'sendrecv'
+    preferCodecs(cam)
+    peer.cameraIn = new MediaStream([cam.receiver.track])
+    peer.screenIn = new MediaStream([scr.receiver.track])
+    void cam.sender.replaceTrack(this.camera?.getVideoTracks()[0] ?? null).catch(() => {})
+    void scr.sender.replaceTrack(this.screen?.getVideoTracks()[0] ?? null).catch(() => {})
+    this.retune()
+  }
+
+  private askForOffer(remoteUid: string, peer: Peer, restartIce = false) {
+    if (peer.lastAsk && Date.now() - peer.lastAsk < 2000) return
+    peer.lastAsk = Date.now()
+    void this.send(remoteUid, { type: 'please-offer', restartIce })
+  }
+
+  private async handleSignal(s: { from: string; fromSession: string; type: string; sdp?: string; candidate?: string; restartIce?: boolean }) {
     let peer = this.peers.get(s.from)
     if (!peer || peer.session !== s.fromSession) {
       // The participant snapshot may not have arrived yet.
@@ -306,34 +394,77 @@ export class CallManager {
       peer = this.peers.get(s.from)!
     }
     const { pc } = peer
-    if (s.type === 'description' && s.sdp) {
+    if (s.type === 'please-offer') {
+      if (!peer.offerer) return
+      if (s.restartIce) pc.restartIce()
+      await peer.negotiate?.()
+    } else if (s.type === 'description' && s.sdp) {
       const description = JSON.parse(s.sdp) as RTCSessionDescriptionInit
-      const collision = description.type === 'offer' && (peer.makingOffer || pc.signalingState !== 'stable')
-      peer.ignoreOffer = !peer.polite && collision
-      if (peer.ignoreOffer) return
+      // only the offerer sends offers, so an offer reaching the offerer is stale: ignore it
+      if (description.type === 'offer' && peer.offerer) return
+      if (description.type === 'answer' && pc.signalingState !== 'have-local-offer') return
       await pc.setRemoteDescription(description)
       for (const c of peer.pendingCandidates.splice(0)) await pc.addIceCandidate(c).catch(() => {})
       if (description.type === 'offer') {
+        if (!peer.cameraTx) {
+          // adopt the offerer's two video lanes (in the order they were made) as ours too
+          const vids = pc.getTransceivers().filter((t) => t.receiver.track.kind === 'video' && t.mid != null)
+          if (vids.length >= 2) this.useLanes(peer, vids[0], vids[1])
+        }
         await pc.setLocalDescription()
         await this.send(s.from, { type: 'description', sdp: JSON.stringify(pc.localDescription) })
       }
     } else if (s.type === 'candidate' && s.candidate) {
       const c = JSON.parse(s.candidate) as RTCIceCandidateInit
       if (!pc.remoteDescription) peer.pendingCandidates.push(c)
-      else
-        await pc.addIceCandidate(c).catch((e) => {
-          if (!peer!.ignoreOffer) console.warn('[call] ICE error', e)
-        })
+      else await pc.addIceCandidate(c).catch(() => {})
     }
   }
 
   private closePeer(remoteUid: string) {
     const p = this.peers.get(remoteUid)
     if (!p) return
+    clearInterval(p.watchdog)
     p.pc.close()
     if (p.audio) p.audio.srcObject = null
     this.peers.delete(remoteUid)
     this.levels.delete(remoteUid)
+    this.retune()
+  }
+
+  /** re-apply the video quality for the current number of people */
+  private retune() {
+    const n = this.peers.size
+    for (const p of this.peers.values()) if (this.camera && p.cameraTx) void tuneVideo(p.cameraTx.sender, n)
+  }
+
+  async startCamera() {
+    if (this.camera) return
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, facingMode: 'user' } })
+    } catch {
+      this.patch({ error: 'Camera access was blocked. Allow the camera to turn on video.' })
+      return
+    }
+    const track = stream.getVideoTracks()[0]
+    if ('contentHint' in track) track.contentHint = 'motion'
+    track.onended = () => this.stopCamera()
+    this.camera = stream
+    // just put the picture into each camera lane: nothing to renegotiate, so nothing can collide
+    await Promise.all([...this.peers.values()].map((p) => p.cameraTx?.sender.replaceTrack(track).catch(() => {})))
+    this.retune()
+    this.patch({ camera: true })
+    updateDoc(doc(this.participantsCol(), this.me.uid), { camera: true, cameraStreamId: stream.id }).catch(() => {})
+  }
+
+  stopCamera() {
+    if (!this.camera) return
+    this.camera.getTracks().forEach((t) => t.stop())
+    this.camera = undefined
+    for (const p of this.peers.values()) void p.cameraTx?.sender.replaceTrack(null).catch(() => {})
+    this.patch({ camera: false })
+    updateDoc(doc(this.participantsCol(), this.me.uid), { camera: false, cameraStreamId: null }).catch(() => {})
   }
 
   private analyse(stream: MediaStream) {
@@ -393,31 +524,20 @@ export class CallManager {
     }
     this.screen = stream
     const track = stream.getVideoTracks()[0]
+    if ('contentHint' in track) track.contentHint = 'detail' // sharp text over smooth motion
     track.onended = () => this.stopShare()
-    for (const p of this.peers.values()) {
-      if (p.screenSender) await p.screenSender.replaceTrack(track)
-      else p.screenSender = p.pc.addTrack(track, stream) // triggers renegotiation
-    }
+    await Promise.all([...this.peers.values()].map((p) => p.screenTx?.sender.replaceTrack(track).catch(() => {})))
     this.patch({ sharing: true })
-    updateDoc(doc(this.participantsCol(), this.me.uid), { sharing: true }).catch(() => {})
+    updateDoc(doc(this.participantsCol(), this.me.uid), { sharing: true, screenStreamId: stream.id }).catch(() => {})
   }
 
   stopShare() {
     if (!this.screen) return
     this.screen.getTracks().forEach((t) => t.stop())
     this.screen = undefined
-    for (const p of this.peers.values()) {
-      if (p.screenSender) {
-        try {
-          p.pc.removeTrack(p.screenSender)
-        } catch {
-          /* already closed */
-        }
-        p.screenSender = undefined
-      }
-    }
+    for (const p of this.peers.values()) void p.screenTx?.sender.replaceTrack(null).catch(() => {})
     this.patch({ sharing: false })
-    updateDoc(doc(this.participantsCol(), this.me.uid), { sharing: false }).catch(() => {})
+    updateDoc(doc(this.participantsCol(), this.me.uid), { sharing: false, screenStreamId: null }).catch(() => {})
   }
 
   get localScreen() {
@@ -434,8 +554,10 @@ export class CallManager {
     this.local?.getTracks().forEach((t) => t.stop())
     this.screen?.getTracks().forEach((t) => t.stop())
     this.screen = undefined
+    this.camera?.getTracks().forEach((t) => t.stop())
+    this.camera = undefined
     this.audioCtx?.close().catch(() => {})
-    this.patch({ status: 'idle', participants: [], sharing: false })
+    this.patch({ status: 'idle', participants: [], sharing: false, camera: false })
     try {
       await deleteDoc(doc(this.participantsCol(), this.me.uid))
       await this.cleanupMySignals()
@@ -473,22 +595,27 @@ export class CallManager {
         level: myLevel,
         connection: 'self',
         screen: this.screen,
+        video: this.camera,
       })
     }
     for (const [id, p] of this.peers) {
       const r = this.remotes.get(id)
       const lvl = this.levels.get(id) ?? 0
+      const live = (s?: MediaStream) => (s && s.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted) ? s : undefined)
+      const video = r?.camera ? live(p.cameraIn) : undefined
+      const screen = r?.sharing ? live(p.screenIn) : undefined
       participants.push({
         uid: id,
         name: r?.name ?? 'Friend',
         photo: r?.photo,
         muted: r?.muted ?? false,
-        sharing: !!p.screen,
+        sharing: !!screen,
         speaking: lvl > THRESH,
         level: lvl,
         connection: p.pc.connectionState,
         stream: p.stream,
-        screen: p.screen,
+        screen,
+        video,
       })
     }
     const loudest = participants.filter((p) => p.speaking).sort((a, b) => b.level - a.level)[0]

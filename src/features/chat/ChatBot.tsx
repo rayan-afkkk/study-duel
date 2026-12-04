@@ -225,7 +225,7 @@ export function ChatBot() {
             onClick={() => setOpen(true)}
             className={cn(
               'no-print fixed bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 rounded-full bg-coral p-1.5 pr-4 text-white shadow-xl shadow-coral/30 lg:bottom-6',
-              inCall ? 'right-[380px]' : 'right-4 lg:right-6',
+              inCall ? 'right-[470px]' : 'right-4 lg:right-6',
             )}
             aria-label="Ask Ms. Noor, your AI tutor"
             data-chatbot-open

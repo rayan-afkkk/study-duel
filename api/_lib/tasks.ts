@@ -31,7 +31,7 @@ const APP_GUIDE = `StudyDuel features (use these exact names when guiding the st
   Handwriting grading from a photo, Voice quiz).
 - "Language & level" button: English / Urdu / Roman Urdu, Easy/Medium/Hard, Concept or SLO-based.
 - Plan page: a day-by-day study plan up to the exam date. Mistakes page: every wrong answer saved for revision.
-- Groups (sign in with Google): up to 3 friends, invite by 6-digit code or QR; Live battle (Kahoot-style), group chat, voice call + screen share,
+- Groups (sign in with Google): up to 10 members, invite by 6-digit code or QR; Live battle (Kahoot-style), group chat, voice call + screen share,
   shared chapters, doubt board (AI answers first), focus room (shared 25-minute timer), leaderboard and weekly report card.
 - XP, levels, streaks and badges reward studying. Account page: theme (light/dark), name, badges, "Delete local data".
 - Everything a student uploads stays on their own device; the demo chapter works offline.`

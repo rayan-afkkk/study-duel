@@ -6,7 +6,7 @@ import { useStats } from '@/hooks/useStats'
 import { weekly, Avatar } from './Leaderboard'
 import { shortNames, weekKey } from '@/lib/utils'
 
-const COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC']
+const COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC', '#6FCF97', '#B39DDB', '#F48FB1', '#4DD0E1', '#FFB74D', '#A1887F', '#90A4AE']
 const tip = { background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 12, color: 'hsl(var(--foreground))' }
 const axis = { tick: { fontSize: 12, fill: 'hsl(var(--muted-foreground))' }, axisLine: false, tickLine: false }
 
@@ -104,7 +104,7 @@ export function ReportCard({ members, me }: { members: (Member & { id: string })
                 <PolarGrid stroke="hsl(var(--border))" />
                 <PolarAngleAxis dataKey="metric" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} />
                 {members.map((m, i) => (
-                  <Radar key={m.id} name={first(m)} dataKey={`m${i}`} stroke={COLORS[i % 3]} fill={COLORS[i % 3]} fillOpacity={0.2} />
+                  <Radar key={m.id} name={first(m)} dataKey={`m${i}`} stroke={COLORS[i % COLORS.length]} fill={COLORS[i % COLORS.length]} fillOpacity={0.2} />
                 ))}
                 <Legend />
                 <Tooltip contentStyle={tip} />

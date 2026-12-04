@@ -30,7 +30,7 @@ export default function Groups() {
   if (!user)
     return (
       <>
-        <PageHeader title="Groups" subtitle="Study squads of up to 3 — share chapters, battle live, call and focus together." />
+        <PageHeader title="Groups" subtitle="Study squads of up to 10 — share chapters, battle live, call and focus together." />
         <SignInCard />
       </>
     )
@@ -71,7 +71,7 @@ export default function Groups() {
     <div>
       <PageHeader
         title="Groups"
-        subtitle="Study squads of up to 3 — share chapters, battle live, call and focus together."
+        subtitle="Study squads of up to 10 — share chapters, battle live, call and focus together."
         actions={
           <Button variant="coral" onClick={() => setCreate(true)}>
             <Plus /> New group
@@ -89,7 +89,7 @@ export default function Groups() {
               </span>
               <span>
                 <span className="block text-lg font-bold">Create your first group</span>
-                <span className="text-sm text-muted-foreground">Then invite 2 friends with a 6-digit code or QR</span>
+                <span className="text-sm text-muted-foreground">Then invite friends with a 6-digit code or QR</span>
               </span>
             </button>
           )}

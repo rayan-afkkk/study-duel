@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import './index.css'
-import { applyTheme, getSettings } from './lib/settings'
+import { applyPalette, applyTheme, getSettings } from './lib/settings'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { logError } from './lib/errorLog'
 import { cleanDemoHistory } from './lib/progress'
 
+applyPalette(getSettings().palette)
 applyTheme(getSettings().theme)
 
 window.addEventListener('error', (e) => e.error && logError('window', e.error))

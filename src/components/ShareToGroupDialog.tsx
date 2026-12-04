@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 import { firebaseEnabled, signInWithGoogle, useAuth } from '@/lib/firebase'
-import { myGroupsQuery, shareDocument, type Group } from '@/lib/groups'
+import { myGroupsQuery, shareDocument, type Group, MAX_MEMBERS } from '@/lib/groups'
 import { useCollection } from '@/hooks/useFirestore'
 
 export function ShareToGroupDialog({ open, onOpenChange, docId }: { open: boolean; onOpenChange: (o: boolean) => void; docId: string }) {
@@ -46,7 +46,7 @@ export function ShareToGroupDialog({ open, onOpenChange, docId }: { open: boolea
               <button key={g.id} disabled={!!busy} onClick={() => share(g.id)} className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition hover:bg-secondary">
                 <span className="text-2xl">{g.emoji ?? '📚'}</span>
                 <span className="flex-1 font-semibold">{g.name}</span>
-                <span className="text-xs text-muted-foreground">{g.memberIds.length}/3</span>
+                <span className="text-xs text-muted-foreground">{g.memberIds.length}/{MAX_MEMBERS}</span>
                 {busy === g.id && <Loader2 className="h-4 w-4 animate-spin" />}
               </button>
             ))}

@@ -14,7 +14,9 @@
     <script>
       try { var t = localStorage.getItem('sd-theme') || 'dark';
         var d = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', d); } catch (e) {}
+        document.documentElement.classList.toggle('dark', d);
+        var pc = localStorage.getItem('sd-palette-css');
+        if (pc) { var st = document.createElement('style'); st.id = 'sd-palette'; st.textContent = pc; document.head.appendChild(st); } } catch (e) {}
     </script>
   </head>
   <body>
