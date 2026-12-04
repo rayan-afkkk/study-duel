@@ -32,7 +32,7 @@ export function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const done = async (id: string) => {
     pregenerate(id)
     await awardXp(5, 'Uploaded a chapter')
-    toast.success('Chapter ready! +5 🪙')
+    toast.success('Chapter ready! +5 XP')
     onOpenChange(false)
     setPhotos([])
     setText('')

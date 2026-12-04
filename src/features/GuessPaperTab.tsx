@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { Param } from '@/sims/SimShell'
 import { cn, letter } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 const BOARDS = ['Sindh Board', 'Federal Board', 'O-Levels', 'Custom'] as const
 
@@ -86,12 +87,12 @@ export function GuessPaperTab({ doc }: { doc: StudyDoc }) {
                     <li key={qi} className="flex gap-3">
                       <span className="w-7 shrink-0 font-semibold text-coral">{qi + 1}.</span>
                       <div className="flex-1">
-                        <p className={cn('whitespace-pre-line leading-relaxed', urdu && 'urdu')}>{q.question}</p>
+                        <p className={cn('whitespace-pre-line leading-relaxed', urdu && 'urdu')}><MathText text={q.question} /></p>
                         {q.options && q.options.length > 0 && (
                           <div className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                             {q.options.map((o, oi) => (
                               <span key={oi}>
-                                ({letter(oi).toLowerCase()}) {o}
+                                ({letter(oi).toLowerCase()}) <MathText text={o} />
                               </span>
                             ))}
                           </div>

@@ -7,6 +7,7 @@ import { setSettings, useSettings } from '@/lib/settings'
 import { useStats } from '@/hooks/useStats'
 import { useAuth, displayName } from '@/lib/firebase'
 import { ChatBot } from '@/features/chat/ChatBot'
+import { XpChip } from '@/components/XpInfo'
 
 const NAV = [
   { to: '/app', label: 'Home', icon: Home },
@@ -115,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="surface p-4">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Level {stats.level}</span>
-                <span className="chip-gold">🪙 {stats.totalXp} XP</span>
+                <XpChip stats={stats} />
               </div>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
                 <motion.div className="h-full rounded-full bg-primary" initial={{ width: 0 }} animate={{ width: `${stats.levelProgress * 100}%` }} />
@@ -164,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/85 px-4 py-3 backdrop-blur-xl lg:hidden">
         <Logo />
-        {stats && <span className="chip-gold">🪙 {stats.totalXp}</span>}
+        {stats && <XpChip stats={stats} />}
       </header>
 
       <main className={cn('transition-[padding] duration-300 ease-out', sidebar.hidden ? 'lg:pl-16' : 'lg:pl-[264px]')}>

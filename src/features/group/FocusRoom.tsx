@@ -130,7 +130,7 @@ export function FocusRoom({ gid, user, members }: { gid: string; user: User; mem
             {joined ? "I'm focusing ✓ (tap to leave)" : 'Join this focus session'}
           </Button>
         )}
-        <p className="mt-4 max-w-sm text-center text-xs text-muted-foreground">The timer is shared: when anyone starts or pauses it, everyone in the group sees it. Finish a focus session to earn 🪙 25 XP.</p>
+        <p className="mt-4 max-w-sm text-center text-xs text-muted-foreground">The timer is shared: when anyone starts or pauses it, everyone in the group sees it. Finish a focus session to earn 25 XP.</p>
       </div>
       <div className="surface h-fit p-5">
         <p className="section-label mb-4">Who’s here</p>

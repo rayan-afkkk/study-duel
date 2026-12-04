@@ -21,6 +21,7 @@ import { sfx } from '@/lib/sfx'
 import { cn, isTypingTarget, isUrduScript, shuffle } from '@/lib/utils'
 import { generate } from '@/lib/aiClient'
 import { toast } from 'sonner'
+import { MathText } from '@/components/MathText'
 
 export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
   const s = useSettings()
@@ -166,12 +167,12 @@ export function FlashcardsTab({ doc }: { doc: StudyDoc }) {
                     </span>
                     <PageBadge page={current.page} docId={doc.id} />
                   </div>
-                  <p className={cn('m-auto text-center font-serif text-3xl leading-snug md:text-4xl', isUrduScript(current.front) && 'urdu')}>{current.front}</p>
+                  <p className={cn('m-auto text-center font-serif text-3xl leading-snug md:text-4xl', isUrduScript(current.front) && 'urdu')}><MathText text={current.front} /></p>
                   <p className="text-center text-xs text-foreground/50">Tap or press Space to flip</p>
                 </div>
                 <div className="backface-hidden absolute inset-0 flex flex-col rounded-4xl border bg-card p-8 [transform:rotateY(180deg)]">
                   <span className="chip-coral w-fit">Answer</span>
-                  <p className={cn('m-auto text-center text-xl leading-relaxed md:text-2xl', isUrduScript(current.back) && 'urdu')}>{current.back}</p>
+                  <p className={cn('m-auto text-center text-xl leading-relaxed md:text-2xl', isUrduScript(current.back) && 'urdu')}><MathText text={current.back} /></p>
                 </div>
               </motion.div>
             </div>

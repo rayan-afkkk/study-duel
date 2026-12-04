@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DocCard, QuestCard } from '@/components/DocCard'
 import { UploadDialog } from '@/components/UploadDialog'
 import { Gauge } from '@/components/Gauge'
+import { FocusTimer } from '@/features/FocusTimer'
 import { useReadiness, useStats } from '@/hooks/useStats'
 import { tryLoadDemo, DEMO_ID } from '@/lib/demo'
 import { useAuth, displayName } from '@/lib/firebase'
@@ -135,6 +136,10 @@ export default function Dashboard() {
           <StatTile icon={<Target />} value={stats?.mcqAccuracy == null ? '—' : `${stats.mcqAccuracy}%`} label="Quiz accuracy" tone="text-success" />
           <StatTile icon={<Swords />} value={stats?.level ?? 1} label="Level" tone="text-foreground" />
         </motion.div>
+      </div>
+
+      <div className="mt-4">
+        <FocusTimer />
       </div>
 
       <div className="mt-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

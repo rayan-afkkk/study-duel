@@ -16,6 +16,7 @@ import {
   Share2,
   Swords,
   Trash2,
+  Languages,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { db, deleteDocument } from '@/lib/db'
@@ -39,6 +40,7 @@ import { ShareToGroupDialog } from '@/components/ShareToGroupDialog'
 import { useDocViewer } from '@/components/DocViewer'
 import { cn } from '@/lib/utils'
 import { pregenerate } from '@/lib/pregenerate'
+import { useSettings } from '@/lib/settings'
 import { seedDemoExtras } from '@/lib/demo'
 
 const TABS = [
@@ -63,6 +65,7 @@ export default function Workspace() {
   // an unknown or old tab name (e.g. from an old link) falls back to the explanation instead of a blank page
   const tab = TABS.some((t) => t.id === asked) ? asked! : 'explain'
   const [showSettings, setShowSettings] = useState(false)
+  const s = useSettings()
   const [share, setShare] = useState(false)
   const ready = useReadiness(id)
   const { open } = useDocViewer()
@@ -112,8 +115,8 @@ export default function Workspace() {
             </Link>
             {/* phones: actions as compact icons next to the back link */}
             <div className="flex items-center gap-1 lg:hidden">
-              <Button variant={showSettings ? 'default' : 'secondary'} size="icon" className="h-10 w-10" onClick={() => setShowSettings(!showSettings)} aria-label="Language & level">
-                <Settings2 />
+              <Button variant={showSettings ? 'default' : 'secondary'} size="sm" className="h-10 px-3" onClick={() => setShowSettings(!showSettings)} aria-label="Language & level">
+                <Languages /> {{ en: 'EN', ur: 'اردو', roman: 'Roman' }[s.language]}
               </Button>
               <Button variant="secondary" size="icon" className="h-10 w-10" onClick={() => setShare(true)} aria-label="Share to group">
                 <Share2 />

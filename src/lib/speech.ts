@@ -2,6 +2,7 @@
  * Web Speech API helpers: sentence-by-sentence TTS (with highlight + mouth events) and STT.
  */
 import type { Language } from '@shared/schemas'
+import { mathToSpeech, protectMath } from './math'
 
 export const ttsSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 export const sttSupported = () =>
@@ -73,10 +74,12 @@ export function pickHostVoices(lang: Language): [SpeechSynthesisVoice | undefine
 export const langCode = (lang: Language) => LANG_CODES[lang][0]
 
 export function splitSentences(text: string): string[] {
-  const clean = text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
+  // keep formulas whole: the "." in $2.5\,m/s^2$ must not end a sentence
+  const { text: safe, restore } = protectMath(text.replace(/\s+/g, ' ').trim())
+  const clean = safe.replace(/\*\*/g, '')
   if (!clean) return []
   const parts = clean.match(/[^.!?۔؟]+[.!?۔؟]*["')\]]*\s*/g) ?? [clean]
-  return parts.map((s) => s.trim()).filter(Boolean)
+  return parts.map((s) => restore(s.trim())).filter(Boolean)
 }
 
 /**
@@ -84,7 +87,7 @@ export function splitSentences(text: string): string[] {
  * science symbols spoken as words, brackets read as a short aside.
  */
 export function humanize(text: string, lang?: string): string {
-  let t = text
+  let t = mathToSpeech(text)
     .replace(/\*\*|__|`|#+\s|^\s*[-•*]\s+/gm, '')
     .replace(/\s*\(([^)]{1,80})\)/g, ', $1,')
     .replace(/\s*(?:→|->|⟶|=>)\s*/g, ', which gives ')

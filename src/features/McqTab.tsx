@@ -15,6 +15,7 @@ import { awardXp, recordAttempt } from '@/lib/progress'
 import { sfx } from '@/lib/sfx'
 import { cn, letter } from '@/lib/utils'
 import type { Mcq } from '@shared/schemas'
+import { MathText } from '@/components/MathText'
 
 type Phase = 'setup' | 'test' | 'result'
 
@@ -55,23 +56,25 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
     submitted.current = true
     setPhase('result')
     const correct = answers.reduce<number>((n, a, idx) => n + (a === questions[idx].answerIndex ? 1 : 0), 0)
+    // wrong answers are saved first (all at once), so leaving the result screen right away never loses them
+    await Promise.all(
+      questions.map((q, k) =>
+        answers[k] === q.answerIndex
+          ? null
+          : addMistake({
+              docId: doc.id,
+              source: 'mcq',
+              question: q.question,
+              correctAnswer: q.options[q.answerIndex],
+              yourAnswer: answers[k] == null ? '(no answer)' : q.options[answers[k]!],
+              explanation: q.explanation,
+              page: q.page,
+              topic: q.topic ?? undefined,
+            }),
+      ),
+    )
     await recordAttempt({ docId: doc.id, kind: 'mcq', correct, total: questions.length })
     await awardXp(correct * 10 + 10, 'MCQ test')
-    for (let k = 0; k < questions.length; k++) {
-      const q = questions[k]
-      if (answers[k] !== q.answerIndex) {
-        await addMistake({
-          docId: doc.id,
-          source: 'mcq',
-          question: q.question,
-          correctAnswer: q.options[q.answerIndex],
-          yourAnswer: answers[k] == null ? '(no answer)' : q.options[answers[k]!],
-          explanation: q.explanation,
-          page: q.page,
-          topic: q.topic ?? undefined,
-        })
-      }
-    }
     if (correct / questions.length >= 0.8) {
       sfx.win()
       confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 }, colors: ['#EE6A4F', '#E6B54A', '#F4EDE1', '#6FCF97'] })
@@ -135,7 +138,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
           <Progress value={((i + 1) / questions.length) * 100} indicatorClassName="bg-coral" />
           <AnimatePresence mode="wait">
             <motion.div key={i} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} className="surface mt-6 p-6 md:p-8">
-              <h3 className="font-sans text-xl font-semibold leading-relaxed md:text-2xl">{questions[i].question}</h3>
+              <h3 className="font-sans text-xl font-semibold leading-relaxed md:text-2xl"><MathText text={questions[i].question} /></h3>
               <div className="mt-6 grid gap-3">
                 {questions[i].options.map((o, k) => (
                   <button
@@ -152,7 +155,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
                     <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold', answers[i] === k ? 'bg-coral text-white' : 'bg-secondary')}>
                       {letter(k)}
                     </span>
-                    <span>{o}</span>
+                    <span><MathText text={o} /></span>
                   </button>
                 ))}
               </div>
@@ -194,7 +197,7 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
             <p className="mt-3 text-lg">
               {score / questions.length >= 0.8 ? 'Outstanding! 🎉' : score / questions.length >= 0.5 ? 'Good effort — review the ones you missed.' : 'Keep going — every mistake is saved for revision.'}
             </p>
-            <p className="mt-1 text-sm text-gold">🪙 +{score * 10 + 10} XP</p>
+            <p className="mt-1 text-sm text-gold">⚡ +{score * 10 + 10} XP</p>
             <div className="mt-6 flex justify-center gap-3">
               <Button variant="coral" onClick={start}>
                 Retake
@@ -211,12 +214,12 @@ export function McqTab({ doc }: { doc: StudyDoc }) {
                 <div className="flex items-start gap-3">
                   {ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-coral" />}
                   <div className="flex-1">
-                    <p className="font-semibold">{q.question}</p>
+                    <p className="font-semibold"><MathText text={q.question} /></p>
                     <p className="mt-2 text-sm">
                       <span className="text-success">✓ {q.options[q.answerIndex]}</span>
                       {!ok && <span className="ml-3 text-coral line-through">{answers[k] == null ? 'No answer' : q.options[answers[k]!]}</span>}
                     </p>
-                    {!ok && q.explanation && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">{q.explanation}</p>}
+                    {!ok && q.explanation && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground"><MathText text={q.explanation} /></p>}
                   </div>
                   <PageBadge page={q.page} docId={doc.id} />
                 </div>

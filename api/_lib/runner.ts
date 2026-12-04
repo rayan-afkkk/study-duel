@@ -27,17 +27,35 @@ function schemaHint(task: AiTask): string {
   }
 }
 
+/**
+ * LaTeX inside JSON strings is a classic model slip: "\\ce{H2O}" written as "\ce{H2O}" (an invalid escape)
+ * or "\frac" read as a form feed + "rac". Double any backslash that starts a LaTeX command.
+ */
+export function fixLatexEscapes(json: string) {
+  return json.replace(/(?<!\\)((?:\\\\)*)\\(?=[a-zA-Z]{2,}|[{}()\[\],;!% ])(?!u[0-9a-fA-F]{4})/g, (m, even) => `${even}\\\\`)
+}
+
+function parseLoose(t: string): unknown {
+  try {
+    return JSON.parse(t)
+  } catch (e) {
+    const fixed = fixLatexEscapes(t)
+    if (fixed !== t) return JSON.parse(fixed)
+    throw e
+  }
+}
+
 export function extractJson(text: string): unknown {
   let t = text.trim()
   const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
   if (fence) t = fence[1].trim()
   try {
-    return JSON.parse(t)
+    return parseLoose(t)
   } catch {
     // fall back to the outermost {...}
     const start = t.indexOf('{')
     const end = t.lastIndexOf('}')
-    if (start >= 0 && end > start) return JSON.parse(t.slice(start, end + 1))
+    if (start >= 0 && end > start) return parseLoose(t.slice(start, end + 1))
     throw new Error('Response was not valid JSON')
   }
 }
@@ -48,6 +66,8 @@ function trimContext(ctx: string, budget: number) {
   const head = Math.floor(budget * 0.8)
   return `${ctx.slice(0, head)}\n\n[… middle of document trimmed for length …]\n\n${ctx.slice(-(budget - head))}`
 }
+
+const CAREFUL: AiTask[] = ['mcqs', 'grade', 'explainBack', 'guessPaper', 'doubt']
 
 /** Long, structured answers (a full explanation, a paper) need more time than a one-page OCR or a short reply. */
 const HEAVY: AiTask[] = ['explain', 'guessPaper', 'podcast', 'flashcards', 'mcqs', 'mindmap', 'summary', 'studyPlan', 'experiment', 'visual']
@@ -191,6 +211,8 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
     images,
     json: true,
     temperature: spec.temperature,
+    // answers that must be right (quiz keys, marking) get a little thinking; everything else answers straight away
+    thinking: CAREFUL.includes(task) ? 'low' : 'off',
   })
 
   try {

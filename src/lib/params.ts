@@ -15,6 +15,7 @@ export const P = {
     mode: s.mode,
     count: variant === 'voice' ? 8 : 10,
     ...(variant === 'test' ? {} : { variant }),
+    v: 2, // v2: answers checked against the correct option's text (older sets could mark the wrong option)
   }),
   mindmap: (s: S) => ({ language: s.language }),
   podcast: (s: S) => ({ language: s.language }),

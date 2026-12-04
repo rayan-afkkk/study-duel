@@ -60,6 +60,19 @@ export async function ocrImage(blob: Blob): Promise<{ text: string; blob: Blob }
   throw last instanceof Error ? last : new Error('Could not read this page.')
 }
 
+/** Run jobs a few at a time (pages are read in parallel, but without flooding the AI's rate limit). */
+async function pool<T>(items: T[], limit: number, job: (item: T, index: number) => Promise<void>) {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      await job(items[i], i)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+const OCR_PARALLEL = 3
+
 /** Pages with (almost) no selectable text are scans — read them with AI instead. */
 const MAX_OCR_PAGES = 30
 async function ocrScannedPdf(file: File, pages: { page: number; text: string }[], onProgress?: Progress) {
@@ -67,11 +80,16 @@ async function ocrScannedPdf(file: File, pages: { page: number; text: string }[]
   const pdf = await openPdf(file)
   const todo = pages.filter((p) => p.text.length < 30).slice(0, MAX_OCR_PAGES)
   try {
-    for (let i = 0; i < todo.length; i++) {
-      onProgress?.(`Scanned PDF — reading page ${todo[i].page} with AI (${i + 1} of ${todo.length})…`, 0.1 + (0.85 * i) / todo.length)
-      const jpeg = await renderPdfPageToJpeg(pdf, todo[i].page)
-      todo[i].text = (await ocrImage(jpeg)).text
-    }
+    let done = 0
+    onProgress?.(`Scanned PDF — reading ${todo.length} pages with AI…`, 0.1)
+    // render pages one by one (pdf.js is single-threaded) but read them with AI in parallel
+    const jpegs: Blob[] = []
+    for (const p of todo) jpegs.push(await renderPdfPageToJpeg(pdf, p.page))
+    await pool(todo, OCR_PARALLEL, async (p, i) => {
+      p.text = (await ocrImage(jpegs[i])).text
+      done++
+      onProgress?.(`Scanned PDF — read ${done} of ${todo.length} pages with AI…`, 0.1 + (0.85 * done) / todo.length)
+    })
   } finally {
     void pdf.loadingTask.destroy()
   }
@@ -119,19 +137,20 @@ export async function ingestText(title: string, text: string) {
 /** Photos of book pages → Gemini vision OCR (one page per photo). */
 export async function ingestImages(title: string, files: File[], onProgress?: Progress) {
   const id = uid()
-  const chunks: Chunk[] = []
-  let chars = 0
-  for (let i = 0; i < files.length; i++) {
-    onProgress?.(`Reading page ${i + 1} of ${files.length} with AI…`, i / files.length)
-    let page: { text: string; blob: Blob }
+  const read: { text: string; blob: Blob }[] = []
+  let done = 0
+  onProgress?.(`Reading ${files.length} ${files.length === 1 ? 'page' : 'pages'} with AI…`, 0.02)
+  await pool(files, OCR_PARALLEL, async (file, i) => {
     try {
-      page = await ocrImage(files[i])
+      read[i] = await ocrImage(file)
     } catch (e) {
       throw new Error(`Couldn't read page ${i + 1}: ${(e as Error).message}`)
     }
-    chars += page.text.trim().length
-    chunks.push(...chunkPage(id, i + 1, page.text, page.blob))
-  }
+    done++
+    onProgress?.(`Read ${done} of ${files.length} pages with AI…`, done / files.length)
+  })
+  const chunks: Chunk[] = read.flatMap((page, i) => chunkPage(id, i + 1, page.text, page.blob))
+  const chars = read.reduce((n, p) => n + p.text.trim().length, 0)
   if (chars < 40) throw new Error("We couldn't read any text in these photos. Try again with clear, well-lit photos of the page.")
   const doc: StudyDoc = { id, title, kind: 'image', createdAt: Date.now(), pageCount: files.length, color: await nextColor() }
   await db.transaction('rw', db.documents, db.chunks, async () => {

@@ -10,6 +10,7 @@ import { TeacherAvatar } from '@/components/TeacherAvatar'
 import { Button } from '@/components/ui/button'
 import { SpeechQueue, loadVoices, pickHostVoices, langCode, ttsSupported } from '@/lib/speech'
 import { cn } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 const HOSTS = {
   A: { name: 'Ayesha', variant: 'host-a' as const, pitch: 1.08 },
@@ -141,7 +142,7 @@ export function PodcastTab({ doc }: { doc: StudyDoc }) {
                     )}
                   >
                     <p className="mb-0.5 text-xs font-semibold text-foreground/60">{HOSTS[host].name}</p>
-                    {l.text}
+                    <MathText text={l.text} />
                   </div>
                 </motion.div>
               )

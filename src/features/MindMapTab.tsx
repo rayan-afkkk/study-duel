@@ -16,6 +16,7 @@ import { slug } from './ExplanationTab'
 import type { MindmapData } from '@shared/schemas'
 import { cn, hash } from '@/lib/utils'
 import { useIsPhone } from '@/hooks/useMediaQuery'
+import { MathText } from '@/components/MathText'
 
 const BRANCH_COLORS = ['#EE6A4F', '#E6B54A', '#6FA8DC', '#6FCF97', '#B39DDB', '#F48FB1', '#4DD0E1']
 
@@ -244,7 +245,7 @@ export function MindMapTab({ doc }: { doc: StudyDoc }) {
             <motion.div ref={panel} key={node.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="surface h-fit scroll-mb-28 p-6">
               <p className="section-label">Topic</p>
               <h3 className="mt-2 text-3xl">{node.label}</h3>
-              <p className="mt-3 leading-relaxed text-muted-foreground">{node.summary}</p>
+              <p className="mt-3 leading-relaxed text-muted-foreground"><MathText text={node.summary} /></p>
               <div className="mt-4 flex items-center justify-between">
                 <PageBadge page={node.page} docId={doc.id} />
                 <Button size="sm" variant="coral" onClick={openExplanation}>

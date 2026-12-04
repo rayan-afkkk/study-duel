@@ -13,6 +13,7 @@ import { addMistake } from '@/lib/mistakes'
 import { awardXp, recordAttempt } from '@/lib/progress'
 import { sfx } from '@/lib/sfx'
 import { cn, letter, shuffle } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 /** Map a spoken answer to an option index: "B", "option b", "bee", or words from the option text. */
 export function matchSpoken(said: string, options: string[]): number | null {
@@ -150,7 +151,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
                 <p className="section-label">
                   Question {i + 1} / {qs.length} · score {score}
                 </p>
-                <p className="mt-2 text-xl font-semibold">{q.question}</p>
+                <p className="mt-2 text-xl font-semibold"><MathText text={q.question} /></p>
                 <div className="mt-4 grid gap-2">
                   {q.options.map((o, k) => (
                     <button
@@ -164,7 +165,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
                       )}
                     >
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-sm font-bold">{letter(k)}</span>
-                      {o}
+                      <MathText text={o} />
                     </button>
                   ))}
                 </div>
@@ -204,7 +205,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
               <p className="font-serif text-7xl">
                 {score}/{qs.length}
               </p>
-              <p className="mt-2 text-sm text-gold">🪙 +{score * 8 + 10} XP</p>
+              <p className="mt-2 text-sm text-gold">⚡ +{score * 8 + 10} XP</p>
               <Button className="mt-6" variant="coral" onClick={start}>
                 Play again
               </Button>

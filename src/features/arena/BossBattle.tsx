@@ -11,6 +11,7 @@ import { addMistake } from '@/lib/mistakes'
 import { awardXp, incMeta, recordAttempt } from '@/lib/progress'
 import { sfx } from '@/lib/sfx'
 import { cn, letter, shuffle } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 const BOSS_NAMES = ['Lord Confusion', 'The Exam Dragon', 'Professor Procrastination', 'The Syllabus Titan', 'Count Cramula']
 
@@ -222,7 +223,7 @@ export function BossBattle({ doc }: { doc: StudyDoc }) {
                   <p className="section-label">
                     Attack {i + 1} / {qs.length}
                   </p>
-                  <h3 className="mt-2 font-sans text-xl font-semibold leading-relaxed">{q.question}</h3>
+                  <h3 className="mt-2 font-sans text-xl font-semibold leading-relaxed"><MathText text={q.question} /></h3>
                   <div className="mt-4 grid gap-2.5">
                     {q.options.map((o, k) => {
                       const state = picked === null ? '' : k === q.answerIndex ? 'correct' : k === picked ? 'wrong' : 'dim'
@@ -239,12 +240,12 @@ export function BossBattle({ doc }: { doc: StudyDoc }) {
                           )}
                         >
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold">{letter(k)}</span>
-                          {o}
+                          <MathText text={o} />
                         </motion.button>
                       )
                     })}
                   </div>
-                  {picked !== null && picked !== q.answerIndex && <p className="mt-3 text-sm text-muted-foreground">{q.explanation}</p>}
+                  {picked !== null && picked !== q.answerIndex && <p className="mt-3 text-sm text-muted-foreground"><MathText text={q.explanation} /></p>}
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -261,7 +262,7 @@ export function BossBattle({ doc }: { doc: StudyDoc }) {
               {phase === 'won' ? `You slayed ${bossName}! ` : `${bossName} survives — for now. `}
               {stats.correct}/{stats.total} correct.
             </p>
-            <p className="mt-1 text-sm text-gold">🪙 +{phase === 'won' ? 60 : 15} XP</p>
+            <p className="mt-1 text-sm text-gold">⚡ +{phase === 'won' ? 60 : 15} XP</p>
             <Button size="lg" variant="coral" className="mt-6" onClick={start}>
               <Swords /> {phase === 'won' ? 'Fight again' : 'Rematch'}
             </Button>

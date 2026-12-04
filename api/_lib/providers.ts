@@ -10,6 +10,8 @@ export interface ProviderRequest {
   images?: AiImage[]
   json: boolean
   temperature: number
+  /** how much the model may "think" before answering: off = fastest, low = a little care (quiz answers, grading) */
+  thinking?: 'off' | 'low'
 }
 
 export interface Provider {
@@ -74,6 +76,17 @@ const models = (plural: string, singular: string, defaults: string[]) => {
   return list.length ? list : defaults
 }
 
+/**
+ * Gemini's "thinking" can add 10–60 s before a long answer. Older models take a token budget, Gemini 3 a level.
+ * If a model rejects the setting we remember that and simply send requests without it.
+ */
+const noThinkingConfig = new Set<string>()
+function thinkingConfig(model: string, level: 'off' | 'low') {
+  if (noThinkingConfig.has(model) || /image|lite.*2\.0|gemma/i.test(model)) return undefined
+  if (/gemini-3/i.test(model)) return { thinkingLevel: level === 'off' ? 'minimal' : 'low' }
+  return { thinkingBudget: level === 'off' ? 0 : 1024 }
+}
+
 function gemini(model: string): Provider {
   return {
     name: 'gemini',
@@ -84,19 +97,31 @@ function gemini(model: string): Provider {
     async call(key, req, signal) {
       const parts: unknown[] = [{ text: req.user }]
       for (const img of req.images ?? []) parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } })
-      const data = await postJson(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        { 'x-goog-api-key': key },
-        {
-          systemInstruction: { parts: [{ text: req.system }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            temperature: req.temperature,
-            ...(req.json ? { responseMimeType: 'application/json' } : {}),
+      const send = (thinking?: object) =>
+        postJson(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          { 'x-goog-api-key': key },
+          {
+            systemInstruction: { parts: [{ text: req.system }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              temperature: req.temperature,
+              ...(req.json ? { responseMimeType: 'application/json' } : {}),
+              ...(thinking ? { thinkingConfig: thinking } : {}),
+            },
           },
-        },
-        signal,
-      )
+          signal,
+        )
+      const tc = req.thinking ? thinkingConfig(model, req.thinking) : undefined
+      let data
+      try {
+        data = await send(tc)
+      } catch (e) {
+        // this model doesn't accept the thinking setting: remember, and ask again without it
+        if (!tc || !(e instanceof ProviderError) || e.status !== 400 || !/think/i.test(e.message)) throw e
+        noThinkingConfig.add(model)
+        data = await send()
+      }
       const text: string | undefined = data?.candidates?.[0]?.content?.parts
         ?.map((p: { text?: string }) => p.text ?? '')
         .join('')

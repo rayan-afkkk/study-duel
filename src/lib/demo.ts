@@ -30,6 +30,7 @@ export const DEMO_ID = 'demo-force-motion'
 /** Newer demo content (separate question sets, chapter experiment) — added to existing demo chapters too. */
 export async function seedDemoExtras() {
   const extras: [Parameters<typeof putCached>[0], Record<string, unknown>, unknown][] = [
+    ['mcqs', P.mcqs(D), DEMO_MCQS],
     ['mcqs', P.mcqs(D, 'boss'), DEMO_BOSS],
     ['mcqs', P.mcqs(D, 'voice'), DEMO_VOICE],
     ['mcqs', P.mcqs(D, 'battle'), DEMO_BATTLE],
@@ -74,49 +75,6 @@ export async function loadDemoData() {
 
     await db.cards.bulkAdd(DEMO_FLASHCARDS.cards.map((c) => ({ id: uid(), docId: DEMO_ID, ...c, ...newCardFields() })))
 
-    // A little sample practice history so charts & the readiness gauge have something to show.
-    const day = 86400000
-    const now = Date.now()
-    const history = [
-      { d: 5, correct: 5, total: 10, xp: 40 },
-      { d: 3, correct: 6, total: 10, xp: 55 },
-      { d: 2, correct: 7, total: 10, xp: 60 },
-      { d: 1, correct: 8, total: 10, xp: 75 },
-    ]
-    for (const h of history) {
-      await db.attempts.add({ docId: DEMO_ID, kind: 'mcq', correct: h.correct, total: h.total, createdAt: now - h.d * day })
-      await db.xp.add({ amount: h.xp, reason: 'Demo practice', createdAt: now - h.d * day })
-    }
-    await db.mistakes.bulkAdd([
-      {
-        docId: DEMO_ID,
-        source: 'mcq',
-        question: 'A 20 N force acts on a 4 kg box. Its acceleration is:',
-        correctAnswer: '5 m/s²',
-        yourAnswer: '80 m/s²',
-        explanation: 'a = F/m = 20/4 = 5 m/s². A common mistake is multiplying instead of dividing.',
-        page: 3,
-        topic: "Newton's second law",
-        createdAt: now - 2 * day,
-        resolved: 0,
-      },
-      {
-        docId: DEMO_ID,
-        source: 'mcq',
-        question: 'The SI unit of momentum is:',
-        correctAnswer: 'kg m/s',
-        yourAnswer: 'kg m/s²',
-        explanation: 'p = mv, so the unit is kg m/s. kg m/s² is the newton.',
-        page: 5,
-        topic: 'Momentum',
-        createdAt: now - day,
-        resolved: 0,
-      },
-    ])
-    const yesterday = new Date(now - day)
-    await db.meta.put({ key: 'streak', value: 2 })
-    await db.meta.put({ key: 'bestStreak', value: 2 })
-    await db.meta.put({ key: 'lastStudyDate', value: todayISO(yesterday) })
   })
   await seedDemoExtras()
   window.dispatchEvent(new CustomEvent(PROGRESS_EVENT))

@@ -7,6 +7,7 @@ import './index.css'
 import { applyTheme, getSettings } from './lib/settings'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { logError } from './lib/errorLog'
+import { cleanDemoHistory } from './lib/progress'
 
 applyTheme(getSettings().theme)
 
@@ -55,3 +56,5 @@ function mount(n = 0) {
   root.render(tree(n))
 }
 mount()
+// remove the sample history old demo versions mixed into the student's own progress
+cleanDemoHistory().catch(() => {})

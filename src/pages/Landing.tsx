@@ -210,7 +210,7 @@ export default function Landing() {
             transition={{ repeat: Infinity, duration: 3 }}
             className="chip-gold absolute right-8 top-2 text-sm shadow-lg"
           >
-            🪙 +50 XP
+            ⚡ +50 XP
           </motion.span>
         </div>
       </section>

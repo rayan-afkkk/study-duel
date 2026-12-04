@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { PageBadge } from '@/components/DocViewer'
 import { awardXp, recordAttempt } from '@/lib/progress'
 import { cn, relativeTime, shuffle } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 const SOURCE_LABEL: Record<Mistake['source'], string> = { mcq: 'MCQ', flashcard: 'Flashcard', boss: 'Boss battle', voice: 'Voice quiz' }
 
@@ -71,10 +72,10 @@ export default function Mistakes() {
                       {m.topic && <span className="chip-muted">{m.topic}</span>}
                       <span className="ml-auto text-xs text-muted-foreground">{relativeTime(m.createdAt)}</span>
                     </div>
-                    <p className="mt-3 font-semibold leading-relaxed">{m.question}</p>
-                    {m.yourAnswer && <p className="mt-2 text-sm text-coral line-through decoration-coral/60">{m.yourAnswer}</p>}
-                    <p className="mt-1 text-sm text-success">✓ {m.correctAnswer}</p>
-                    {m.explanation && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">{m.explanation}</p>}
+                    <p className="mt-3 font-semibold leading-relaxed"><MathText text={m.question} /></p>
+                    {m.yourAnswer && <p className="mt-2 text-sm text-coral line-through decoration-coral/60"><MathText text={m.yourAnswer} /></p>}
+                    <p className="mt-1 text-sm text-success">✓ <MathText text={m.correctAnswer} /></p>
+                    {m.explanation && <p className="mt-3 rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground"><MathText text={m.explanation} /></p>}
                     <div className="mt-3 flex items-center justify-between">
                       <PageBadge page={m.page} docId={m.docId} />
                       <div className="flex gap-1">
@@ -145,11 +146,11 @@ function ReviseSession({ list, onExit }: { list: Mistake[]; onExit: () => void }
             <p className="section-label">
               {i + 1} / {list.length}
             </p>
-            <p className="mt-3 text-2xl font-semibold leading-relaxed">{m.question}</p>
+            <p className="mt-3 text-2xl font-semibold leading-relaxed"><MathText text={m.question} /></p>
             {show ? (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6 space-y-3">
-                <p className="rounded-2xl bg-success/15 p-4 text-success">✓ {m.correctAnswer}</p>
-                {m.explanation && <p className="text-sm text-muted-foreground">{m.explanation}</p>}
+                <p className="rounded-2xl bg-success/15 p-4 text-success">✓ <MathText text={m.correctAnswer} /></p>
+                {m.explanation && <p className="text-sm text-muted-foreground"><MathText text={m.explanation} /></p>}
                 <PageBadge page={m.page} docId={m.docId} />
                 <div className="grid grid-cols-2 gap-3 pt-3">
                   <Button variant="secondary" size="lg" onClick={() => answer(false)}>

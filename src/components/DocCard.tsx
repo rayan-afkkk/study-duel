@@ -41,7 +41,7 @@ export function QuestCard({ title, desc, reward, onClick, icon }: { title: strin
         <span className="block text-lg font-bold leading-tight">{title}</span>
         <span className="block text-sm text-muted-foreground">{desc}</span>
       </span>
-      {reward !== undefined && <span className="chip-gold shrink-0">🪙 +{reward}</span>}
+      {reward !== undefined && <span className="chip-gold shrink-0">+{reward} XP</span>}
     </motion.button>
   )
 }

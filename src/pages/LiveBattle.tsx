@@ -27,6 +27,7 @@ import { Avatar } from '@/features/group/Leaderboard'
 import { sfx } from '@/lib/sfx'
 import { awardXp, incMeta, recordAttempt } from '@/lib/progress'
 import { cn, shortName } from '@/lib/utils'
+import { MathText } from '@/components/MathText'
 
 const TILES = [
   { bg: 'bg-[#E0533A]', shape: '▲' },
@@ -237,7 +238,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
               <motion.div className={cn('h-full', timeLeft < 5 ? 'bg-coral' : 'bg-gold')} style={{ width: `${(timeLeft / b.duration) * 100}%` }} />
             </div>
             <motion.div key={b.current} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="surface my-5 flex min-h-[120px] items-center justify-center p-6 text-center">
-              <h2 className="font-sans text-xl font-bold leading-snug md:text-3xl">{q.question}</h2>
+              <h2 className="font-sans text-xl font-bold leading-snug md:text-3xl"><MathText text={q.question} /></h2>
             </motion.div>
             <div className="mb-3 text-center font-serif text-5xl tabular-nums">{Math.ceil(timeLeft)}</div>
             {myAnswer ? (
@@ -257,7 +258,7 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
                     className={cn('flex min-h-[72px] items-center gap-4 rounded-3xl p-5 text-left text-lg font-semibold text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 md:min-h-[110px]', TILES[k].bg)}
                   >
                     <span className="text-3xl">{TILES[k].shape}</span>
-                    {o}
+                    <MathText text={o} />
                   </motion.button>
                 ))}
               </div>
@@ -269,12 +270,12 @@ function Arena({ gid, bid, uid }: { gid: string; bid: string; uid: string }) {
         {b.status === 'reveal' && q && (
           <div className="flex flex-1 flex-col gap-5 py-4">
             <div className="surface p-5">
-              <p className="text-sm text-muted-foreground">{q.question}</p>
+              <p className="text-sm text-muted-foreground"><MathText text={q.question} /></p>
               <div className="mt-3 flex items-center gap-3">
                 <span className={cn('flex h-10 w-10 items-center justify-center rounded-full text-xl text-white', TILES[q.answerIndex].bg)}>{TILES[q.answerIndex].shape}</span>
                 <p className="text-xl font-bold">{q.options[q.answerIndex]}</p>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{q.explanation}</p>
+              <p className="mt-3 text-sm text-muted-foreground"><MathText text={q.explanation} /></p>
             </div>
             {(
               <motion.div

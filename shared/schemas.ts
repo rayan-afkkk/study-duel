@@ -70,19 +70,26 @@ const McqSchema = z
     question: str,
     options: z.array(z.coerce.string()).min(2),
     answerIndex: z.coerce.number().int(),
+    /** the correct option's text — the most reliable signal, since models often miscount indexes */
+    answer: z.coerce.string().nullish(),
     explanation: z.string().default(''),
     page,
     topic: z.string().nullish(),
   })
   .transform((q) => {
+    const norm = (s: string) => s.toLowerCase().replace(/^\s*(?:[a-d][).:]|\([a-d]\))\s*/i, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     let idx = q.answerIndex
-    if (idx >= q.options.length && idx - 1 < q.options.length) idx -= 1 // counted from 1
+    const byText = q.answer ? q.options.findIndex((o) => norm(o) === norm(q.answer!)) : -1
+    if (byText >= 0) idx = byText
+    else if (q.answer && /^[a-d]$/i.test(q.answer.trim())) idx = q.answer.trim().toLowerCase().charCodeAt(0) - 97
+    else if (idx >= q.options.length && idx - 1 < q.options.length) idx -= 1 // counted from 1
     idx = Math.min(Math.max(0, idx), q.options.length - 1)
     // drop blank options without moving the correct answer
     const keep = q.options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o || x.i === idx)
     const options = keep.map((x) => x.o || '—')
     const answerIndex = Math.max(0, keep.findIndex((x) => x.i === idx))
-    return { ...q, options, answerIndex }
+    const { answer: _answer, ...rest } = q
+    return { ...rest, options, answerIndex }
   })
 
 export const McqsSchema = z.object({

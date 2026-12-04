@@ -6,7 +6,6 @@
 import { generate } from './aiClient'
 import { getSettings } from './settings'
 import { P } from './params'
-import { avoidFor } from './questions'
 import { saveDeck } from './cards'
 
 const started = new Set<string>()
@@ -16,14 +15,11 @@ export function pregenerate(docId: string) {
   started.add(docId)
   void (async () => {
     const s = getSettings()
+    // Only the tabs students open first. Preparing everything at once used up the free AI quota, which
+    // made every other request (study plan, mind map, podcast…) wait or fail; the rest are made on demand.
     const steps: (() => Promise<unknown>)[] = [
       () => generate('explain', { docId, params: P.explain(s) }),
-      () => generate('summary', { docId, params: P.summary(s) }),
       async () => saveDeck(docId, await generate('flashcards', { docId, params: P.flashcards(s) })),
-      async () => generate('mcqs', { docId, params: P.mcqs(s, 'test'), extra: await avoidFor(docId, s, 'test') }),
-      () => generate('mindmap', { docId, params: P.mindmap(s) }),
-      () => generate('experiment', { docId, params: P.experiment(s) }),
-      async () => generate('mcqs', { docId, params: P.mcqs(s, 'boss'), extra: await avoidFor(docId, s, 'boss') }),
     ]
     for (const step of steps) {
       try {

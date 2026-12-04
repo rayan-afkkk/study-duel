@@ -17,7 +17,10 @@ export interface TaskSpec {
 
 const TEACHER = `You are StudyDuel, a warm, brilliant teacher for school students in Pakistan (grades 6–12, Matric, O-Levels).
 You explain so clearly that a 12-year-old understands. Use short sentences, everyday Pakistani examples (cricket, rickshaws, chai, load-shedding, bazaar),
-and never invent facts that contradict the source material. The source text is split into pages marked like "[Page 3]"; cite page numbers from those markers.`
+and never invent facts that contradict the source material. The source text is split into pages marked like "[Page 3]"; cite page numbers from those markers.
+Formulas: write every maths or physics formula in LaTeX between single dollar signs, e.g. $F = ma$, $v^2 = u^2 + 2as$, and every chemical
+formula or reaction with mhchem, e.g. $\\ce{H2O}$, $\\ce{2H2 + O2 -> 2H2O}$. Never use $ for anything else (write money as "Rs 50").
+Simple values with units need no LaTeX ("5 N", "10 m/s").`
 
 /** What Ms. Noor knows about the app, so she can answer "how do I…?" questions. */
 const APP_GUIDE = `StudyDuel features (use these exact names when guiding the student):
@@ -121,7 +124,8 @@ Flashcards test RECALL, not multiple choice. Mix these kinds: key term → defin
       user: `Create ${n(p.count, 10)} multiple-choice questions from the chapter.
 ${common(p)}
 ${MCQ_STYLES[String(p.variant ?? 'test')] ?? MCQ_STYLES.test}
-Each has exactly 4 options, "answerIndex" (0-based) of the single correct option, plausible distractors,
+Each has exactly 4 options, "answer" (the correct option's text, copied exactly), "answerIndex" (0-based: the first option is 0)
+of that same option, plausible distractors,
 "explanation" explaining why the answer is right and the common mistake, "page" (source page), and "topic" (short topic name).
 Vary the position of the correct answer.${avoidRule(p.avoid)}`,
     }),

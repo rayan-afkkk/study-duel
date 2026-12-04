@@ -62,6 +62,40 @@ export interface Stats {
 
 const QUIZ_KINDS = ['mcq', 'boss', 'voice', 'battle', 'revise'] as const
 
+/**
+ * Streaks come from the days you actually earned XP (not a stored counter), so they can never
+ * show days you didn't study: current = consecutive days ending today (or yesterday), best = longest run.
+ */
+export function streaksFrom(times: number[]) {
+  const days = [...new Set(times.map((t) => todayISO(new Date(t))))].sort()
+  let best = 0
+  let run = 0
+  for (let i = 0; i < days.length; i++) {
+    run = i > 0 && daysBetween(days[i - 1], days[i]) === 1 ? run + 1 : 1
+    best = Math.max(best, run)
+  }
+  const today = todayISO()
+  const last = days[days.length - 1]
+  const current = last && daysBetween(last, today) <= 1 ? run : 0
+  return { current, best }
+}
+
+/**
+ * Old versions of "Load demo data" added sample practice history (XP, quiz attempts, mistakes, a 2-day
+ * streak) to the student's OWN progress. Remove it once, so stats only show what the student really did.
+ */
+export async function cleanDemoHistory() {
+  if (await getMeta<boolean>('demoHistoryCleaned', false)) return
+  const demo = await db.documents.get('demo-force-motion')
+  await db.xp.filter((r) => r.reason === 'Demo practice').delete()
+  if (demo) {
+    await db.attempts.where('docId').equals(demo.id).filter((a) => a.createdAt < demo.createdAt).delete()
+    await db.mistakes.where('docId').equals(demo.id).filter((m) => m.createdAt < demo.createdAt).delete()
+  }
+  await setMeta('demoHistoryCleaned', true)
+  window.dispatchEvent(new CustomEvent(PROGRESS_EVENT))
+}
+
 export async function getStats(): Promise<Stats> {
   const weekStart = startOfWeek()
   const [xpRows, attempts, docs, mistakesOpen] = await Promise.all([
@@ -92,10 +126,7 @@ export async function getStats(): Promise<Stats> {
     })
   }
 
-  // streak resets if you missed yesterday
-  let streak = await getMeta<number>('streak', 0)
-  const last = await getMeta<string>('lastStudyDate', '')
-  if (last && daysBetween(last, todayISO()) > 1) streak = 0
+  const { current: streak, best: bestStreak } = streaksFrom(xpRows.map((r) => r.createdAt))
 
   const level = Math.floor(Math.sqrt(totalXp / 50)) + 1
   const curBase = (level - 1) ** 2 * 50
@@ -106,7 +137,7 @@ export async function getStats(): Promise<Stats> {
     level,
     levelProgress: (totalXp - curBase) / (nextBase - curBase),
     streak,
-    bestStreak: await getMeta<number>('bestStreak', 0),
+    bestStreak,
     mcqAccuracy: acc(quiz),
     weeklyAccuracy: acc(quiz.filter((a) => a.createdAt >= weekStart)),
     cardsReviewed,
