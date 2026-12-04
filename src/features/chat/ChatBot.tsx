@@ -207,7 +207,9 @@ export function ChatBot() {
   const lastAssistant = useMemo(() => [...messages].reverse().find((m) => m.role === 'assistant' && !m.error), [messages])
 
   // phones: the group chat's message box and the call panel sit where the bubble would be
-  const hideBubble = phone && ((/^\/groups\/[^/]+/.test(location.pathname) && params.get('tab') === 'chat') || inCall)
+  // and on quizzes / flashcards / arena the bubble would sit on top of the Next and answer buttons
+  const focusTab = !!docId && ['mcqs', 'flashcards', 'arena'].includes(tab ?? '')
+  const hideBubble = phone && ((/^\/groups\/[^/]+/.test(location.pathname) && params.get('tab') === 'chat') || inCall || focusTab)
 
   return (
     <>
