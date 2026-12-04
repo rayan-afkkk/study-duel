@@ -19,6 +19,20 @@ const TEACHER = `You are StudyDuel, a warm, brilliant teacher for school student
 You explain so clearly that a 12-year-old understands. Use short sentences, everyday Pakistani examples (cricket, rickshaws, chai, load-shedding, bazaar),
 and never invent facts that contradict the source material. The source text is split into pages marked like "[Page 3]"; cite page numbers from those markers.`
 
+/** What Ms. Noor knows about the app, so she can answer "how do I…?" questions. */
+const APP_GUIDE = `StudyDuel features (use these exact names when guiding the student):
+- Add a chapter: Home → "Add chapter" → upload a PDF (scanned PDFs work too), take photos of book pages, or paste notes.
+- Inside a chapter, tabs: Explanation (topic-by-topic, read aloud, "Page X" buttons open the source page), Pictures (an illustrated story of the chapter),
+  Summary, Flashcards (spaced repetition: Again/Hard/Easy), MCQs (timed test), Mind Map, Podcast (two hosts discuss the chapter),
+  Experiments (interactive lab + animations), Guess Paper (Sindh/Federal Board/O-Levels pattern, printable), Arena (Boss battle, Explain it back,
+  Handwriting grading from a photo, Voice quiz).
+- "Language & level" button: English / Urdu / Roman Urdu, Easy/Medium/Hard, Concept or SLO-based.
+- Plan page: a day-by-day study plan up to the exam date. Mistakes page: every wrong answer saved for revision.
+- Groups (sign in with Google): up to 3 friends, invite by 6-digit code or QR; Live battle (Kahoot-style), group chat, voice call + screen share,
+  shared chapters, doubt board (AI answers first), focus room (shared 25-minute timer), leaderboard and weekly report card.
+- XP, levels, streaks and badges reward studying. Account page: theme (light/dark), name, badges, "Delete local data".
+- Everything a student uploads stays on their own device; the demo chapter works offline.`
+
 export function languageRule(lang: Language = 'en') {
   switch (lang) {
     case 'ur':
@@ -256,6 +270,32 @@ For each panel give:
 Also give "title" (a catchy title for the storyboard) and "intro" (one sentence).
 ${languageRule(p.language)} (heading, caption, title and intro follow this language rule; prompt is ALWAYS English.)`,
     }),
+  },
+  chat: {
+    temperature: 0.5,
+    usesContext: true,
+    build: (p) => {
+      const history = Array.isArray(p.history) ? (p.history as { role?: string; text?: string }[]).slice(-8) : []
+      const transcript = history
+        .map((m) => `${m.role === 'assistant' ? 'Ms. Noor' : 'Student'}: ${String(m.text ?? '').slice(0, 1200)}`)
+        .join('\n')
+      const inChapter = Boolean(p.context)
+      return {
+        system: `${TEACHER}
+You are Ms. Noor, StudyDuel's friendly AI tutor and study buddy, chatting with a student inside the StudyDuel app.
+${APP_GUIDE}`,
+        user: `${inChapter ? `The student is studying the chapter "${String(p.docTitle ?? 'this chapter')}"${p.tab ? ` (currently on the "${String(p.tab)}" tab)` : ''}. Answer from the chapter (SOURCE MATERIAL below) first and put the page numbers you used in "pages". If the chapter doesn't cover it, answer from general knowledge and say so briefly.` : 'The student is not inside a chapter right now: help with any school subject, study tips, or how to use StudyDuel. "pages" must be [].'}
+${languageRule(p.language)}
+Rules: be warm and encouraging, like a favourite teacher. Keep answers short and clear (under ~150 words) unless the student asks for more detail.
+Use **bold** for key terms and "- " at the start of a line for bullet points. For maths/physics show the formula and one worked step.
+If the student asks you to quiz them, ask ONE question at a time and wait for their answer; when they answer, tell them if it is right and why.
+Never do harmful, unsafe or inappropriate things; gently steer back to studying.
+"suggestions": 2–3 very short follow-up questions the student might tap next (in the same language).
+"actions": at most 2 buttons when genuinely useful — {type:"tab", target: one of explain|pictures|summary|flashcards|mcqs|mindmap|podcast|experiments|paper|arena, label}${inChapter ? '' : ' (only inside a chapter, so use [] here)'} or {type:"page", target: one of /app|/plan|/mistakes|/groups|/profile, label}. Otherwise [].
+${transcript ? `\nConversation so far:\n${transcript}\n` : ''}
+Student's new message: """${String(p.question ?? '').slice(0, 2000)}"""`,
+      }
+    },
   },
   pickSimulation: {
     temperature: 0,

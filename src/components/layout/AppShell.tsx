@@ -6,6 +6,7 @@ import { cn, isTypingTarget } from '@/lib/utils'
 import { setSettings, useSettings } from '@/lib/settings'
 import { useStats } from '@/hooks/useStats'
 import { useAuth, displayName } from '@/lib/firebase'
+import { ChatBot } from '@/features/chat/ChatBot'
 
 const NAV = [
   { to: '/app', label: 'Home', icon: Home },
@@ -169,6 +170,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className={cn('transition-[padding] duration-300 ease-out', sidebar.hidden ? 'lg:pl-16' : 'lg:pl-[264px]')}>
         <div className="mx-auto w-full max-w-6xl px-4 pb-32 pt-6 md:px-8 lg:pb-12 lg:pt-10">{children}</div>
       </main>
+
+      {/* "Ask Ms. Noor" AI tutor — on every app page */}
+      <ChatBot />
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">

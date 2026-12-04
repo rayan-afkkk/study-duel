@@ -40,6 +40,7 @@ export function friendlyAiError(raw: string): string {
 const CLIENT_TIMEOUT_MS = 120_000
 
 async function callAiOnce<T extends AiTask>(task: T, payload: Record<string, unknown>, signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   if (typeof navigator !== 'undefined' && navigator.onLine === false)
     throw new AiError("You're offline. Connect to the internet to use the AI (your saved chapters still work).", undefined, 0, true)
   const ctrl = new AbortController()

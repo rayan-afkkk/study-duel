@@ -194,6 +194,9 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 27 | Focus room (shared Pomodoro) | `features/group/FocusRoom.tsx` |
 | 28 | Weekly report card | `features/group/ReportCard.tsx` |
 | 29–33 | Voice call, screen share, Firestore signaling, STUN/TURN, floating panel | `lib/call/CallManager.ts`, `components/call/*` |
+| 34 | Pictures: chapter explained as an illustrated storyboard (Cloudflare → Gemini → Pollinations) | `features/VisualTab.tsx`, `api/image.ts`, `lib/images.ts` |
+| 35 | Group chat (real-time, typing indicator, unread badge) | `features/group/GroupChat.tsx` |
+| 36 | **Ask Ms. Noor** — AI tutor chatbot on every page: answers from the open chapter with "Page X" citations, general tutor + app guide elsewhere, follow-up suggestions, buttons that open the right tool, voice input + read aloud, history saved per chapter | `features/chat/ChatBot.tsx`, `lib/chat.ts`, `chat` task in `api/_lib/tasks.ts` |
 
 ## Project structure
 
@@ -213,13 +216,13 @@ firestore.rules           security rules;  firebase.json  rules + emulator confi
 ## Decisions & defaults (chosen where the brief left room)
 
 - **Design:** black canvas, warm charcoal cards, cream text, coral and gold accents. Headings use *Instrument Serif*, body text uses *DM Sans* (Urdu uses *Noto Nastaliq Urdu*). The layout is laptop-first (sidebar), with a bottom tab bar on phones. Dark mode is the default; System/Light/Dark is under Account.
-- **Workspace tabs:** Explanation, Summary, Flashcards, MCQs, Mind Map, Podcast, Experiments, Guess Paper, plus an **Arena** tab that holds Boss battle, Explain-back, Handwriting grading and Voice quiz.
+- **Workspace tabs:** Explanation, Pictures, Summary, Flashcards, MCQs, Mind Map, Podcast, Experiments, Guess Paper, plus an **Arena** tab that holds Boss battle, Explain-back, Handwriting grading and Voice quiz. **Ask Ms. Noor** (the chatbot) floats on every app page.
 - **Diagrams:** Mermaid inside explanations; **React Flow** for the interactive mind map (radial auto-layout, no extra layout library).
-- **Chunking:** one or more ~1.8k-character chunks per page, each tagged with its page number. Pasted text is split into pseudo-pages of about 2.5k characters so citations still work. Scanned PDFs without a text layer are rejected with a hint to upload photos instead (OCR goes through Gemini vision, one photo = one page).
+- **Chunking:** one or more ~1.8k-character chunks per page, each tagged with its page number. Pasted text is split into pseudo-pages of about 2.5k characters so citations still work. Scanned PDFs without a text layer are rendered page by page and read with Gemini vision (up to 30 pages); photos are read the same way (one photo = one page), each page retried on a busy moment.
 - **Context limits:** Gemini receives up to ~120k characters of the chapter; Groq and the extra provider get ~24k (head plus tail, to respect free-tier token limits).
 - **Readiness score:** a recency-weighted quiz accuracy (60%), flashcard retention × coverage (25%) and practice volume (15%), clamped to 5–99%.
-- **Live battle:** each device times questions from when *it* received them (avoids clock skew between phones). Points are `500 + 500 × time left`, and the host device drives the state machine. Joining a battle from a phone = scan the group QR (or enter the 6-digit code) → auto-join the group → jump into the running battle. Groups are capped at 3, so battles are too.
-- **Shared material** stores up to ~350k characters of page text (Firestore's 1 MiB doc limit) plus up to 150 flashcards. Friends click **Study this** to copy it into their own local library.
+- **Live battle:** each device times questions from when *it* received them (avoids clock skew between phones). Points are `500 + 500 × time left`. The host device drives the state machine; every other device is a backup that advances (via a Firestore transaction, so only once) if the host's phone locks or leaves. Joining a battle from a phone = scan the group QR (or enter the 6-digit code) → auto-join the group → jump into the running battle. Groups are capped at 3, so battles are too.
+- **Shared material** stores up to ~700 KB of page text (Firestore's 1 MiB doc limit, measured in bytes so Urdu fits) plus up to 150 flashcards. Friends click **Study this** to copy it into their own local library.
 - **Doubt board:** the AI answers from a chapter shared in the group, so page citations work for every member.
 - **Weekly leaderboard:** each user's local stats (XP, accuracy, cards, focus minutes, badges) are mirrored to their member doc in every group they belong to, keyed by ISO week (resets Monday).
 - **Urdu speech:** needs an `ur-PK` voice. Edge and Android include one; otherwise the closest voice is used. Roman Urdu is read with an `en-IN`/`hi-IN` voice. Speech recognition works best in Chrome/Edge.

@@ -103,6 +103,26 @@ export interface StoredImage {
   createdAt: number
 }
 
+/** One message in an "Ask Ms. Noor" conversation. */
+export interface ChatMsg {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  pages?: number[]
+  suggestions?: string[]
+  actions?: { type: 'tab' | 'page'; target: string; label: string }[]
+  error?: boolean
+  at: number
+}
+
+/** A saved conversation: one per chapter ("doc:<id>") plus a general one ("general"). */
+export interface ChatThread {
+  key: string
+  docId?: string
+  messages: ChatMsg[]
+  updatedAt: number
+}
+
 export interface Meta {
   key: string
   value: unknown
@@ -119,6 +139,7 @@ export const db = new Dexie('studyduel') as Dexie & {
   xp: EntityTable<XpEvent, 'id'>
   meta: EntityTable<Meta, 'key'>
   images: EntityTable<StoredImage, 'key'>
+  chats: EntityTable<ChatThread, 'key'>
 }
 
 db.version(1).stores({
@@ -133,6 +154,7 @@ db.version(1).stores({
   meta: 'key',
 })
 db.version(2).stores({ images: 'key, docId' })
+db.version(3).stores({ chats: 'key, docId' })
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const row = await db.meta.get(key)
@@ -141,7 +163,7 @@ export async function getMeta<T>(key: string, fallback: T): Promise<T> {
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value })
 
 export async function deleteDocument(id: string) {
-  await db.transaction('rw', [db.documents, db.chunks, db.aiCache, db.cards, db.attempts, db.mistakes, db.plans, db.images], async () => {
+  await db.transaction('rw', [db.documents, db.chunks, db.aiCache, db.cards, db.attempts, db.mistakes, db.plans, db.images, db.chats], async () => {
     await db.documents.delete(id)
     await db.chunks.where('docId').equals(id).delete()
     await db.aiCache.where('docId').equals(id).delete()
@@ -150,6 +172,7 @@ export async function deleteDocument(id: string) {
     await db.mistakes.where('docId').equals(id).delete()
     await db.plans.delete(id)
     await db.images.where('docId').equals(id).delete()
+    await db.chats.where('docId').equals(id).delete()
   })
 }
 

@@ -129,7 +129,7 @@ async function callWithFallback(
     console.warn(`[ai] ${provider.name}/${provider.model} exhausted, falling back`)
   }
   const invalid = attempts.length > 0 && attempts.every((a) => a.error.startsWith('invalid data'))
-  throw new Error(invalid ? `AI returned invalid data: ${attempts[attempts.length - 1].error}` : 'All AI providers failed')
+  throw new Error(invalid ? `AI returned invalid data (${attempts[attempts.length - 1].error.replace(/^invalid data: /, '')})` : 'All AI providers failed')
 }
 
 export async function runAiRequest(body: unknown): Promise<{ status: number; body: AiResponse }> {

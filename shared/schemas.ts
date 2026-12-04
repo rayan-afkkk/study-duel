@@ -24,6 +24,7 @@ export const TASKS = [
   'pickSimulation',
   'experiment',
   'visual',
+  'chat',
 ] as const
 export type AiTask = (typeof TASKS)[number]
 
@@ -197,6 +198,17 @@ export const VisualSchema = z.object({
     .min(2),
 })
 
+/** "Ask Ms. Noor" chatbot reply. */
+export const ChatSchema = z.object({
+  answer: str,
+  /** chapter pages the answer is based on (empty when not answering from a chapter) */
+  pages: z.array(z.coerce.number()).default([]),
+  /** 2–3 short follow-up questions the student might tap next */
+  suggestions: z.array(z.string()).default([]),
+  /** optional buttons: open a chapter tool ("tab") or an app page ("page") */
+  actions: z.array(z.object({ type: z.string(), target: z.string(), label: z.string() })).default([]),
+})
+
 export const PickSimulationSchema = z.object({ simulationId: str, reason: z.string().default('') })
 
 export const SCHEMAS = {
@@ -215,6 +227,7 @@ export const SCHEMAS = {
   pickSimulation: PickSimulationSchema,
   experiment: ExperimentSchema,
   visual: VisualSchema,
+  chat: ChatSchema,
 } satisfies Record<AiTask, z.ZodTypeAny>
 
 export type ExplainData = z.infer<typeof ExplainSchema>
@@ -235,6 +248,7 @@ export type PickSimulationData = z.infer<typeof PickSimulationSchema>
 export type ExperimentData = z.infer<typeof ExperimentSchema>
 export type VisualData = z.infer<typeof VisualSchema>
 export type VisualPanel = VisualData['panels'][number]
+export type ChatData = z.infer<typeof ChatSchema>
 
 export interface TaskDataMap {
   explain: ExplainData
@@ -252,6 +266,7 @@ export interface TaskDataMap {
   pickSimulation: PickSimulationData
   experiment: ExperimentData
   visual: VisualData
+  chat: ChatData
 }
 
 export type Language = 'en' | 'ur' | 'roman'
