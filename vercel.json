@@ -1,10 +1,10 @@
 {
   "functions": {
     "api/ai.ts": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/image.ts": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/turn.ts": {
       "maxDuration": 15
