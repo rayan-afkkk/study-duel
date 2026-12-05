@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { ChevronDown, ChevronUp, GripHorizontal, Maximize2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video as VideoIcon, VideoOff, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useCall } from './CallProvider'
 import { cn, shortName } from '@/lib/utils'
 import { MAX_CALL, type CallParticipant } from '@/lib/call/CallManager'
@@ -78,6 +79,7 @@ export function CallPanel() {
   const [min, setMin] = useState(false)
   const [big, setBig] = useState<MediaStream | null>(null)
   const drag = useDragControls()
+  const nav = useNavigate()
   const sharer = state.participants.find((p) => p.screen)
   const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia
 
@@ -100,6 +102,9 @@ export function CallPanel() {
           </span>
           <span className="flex-1 truncate text-sm font-semibold">{state.status === 'joining' ? 'Connecting…' : groupName ?? 'Group call'}</span>
           <span className="text-xs text-muted-foreground">{state.participants.length}/{MAX_CALL}</span>
+          <button onClick={() => nav('/calls')} onPointerDown={(e) => e.stopPropagation()} className="rounded-full p-1 hover:bg-secondary" aria-label="Open full call screen" title="Full call screen">
+            <Maximize2 className="h-4 w-4" />
+          </button>
           <button onClick={() => setMin(!min)} className="rounded-full p-1 hover:bg-secondary" aria-label={min ? 'Expand' : 'Minimise'}>
             {min ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>

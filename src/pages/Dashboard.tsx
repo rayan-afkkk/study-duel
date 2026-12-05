@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
-import { BookOpen, Camera, Flame, FlaskConical, Layers, NotebookPen, Plus, Sparkles, Swords, Target } from 'lucide-react'
+import { BookOpen, Camera, Flame, FlaskConical, Layers, RotateCcw, NotebookPen, Plus, Sparkles, Swords, Target } from 'lucide-react'
 import { toast } from 'sonner'
 import { db } from '@/lib/db'
 import { Segmented } from '@/components/ui/segmented'
@@ -51,6 +51,7 @@ export default function Dashboard() {
     return { count: [...byDoc.values()].reduce((s, n) => s + n, 0), docId: top?.[0] }
   }, [])
   const due = dueInfo?.count
+  const openMistakes = useLiveQuery(() => db.mistakes.filter((m) => !m.resolved).count(), [])
   const stats = useStats()
   const ready = useReadiness()
   const { user } = useAuth()
@@ -169,6 +170,7 @@ export default function Dashboard() {
         {docs && docs.length === 0 && <QuestCard title="Add your first chapter" desc="Upload a PDF, photo or notes" reward={5} onClick={() => setUpload(true)} icon={<Plus />} />}
         {!hasDemo && <QuestCard title="Load demo data" desc="Sample physics chapter — works fully offline" reward={0} onClick={demo} icon={<FlaskConical />} />}
         <QuestCard title="Duel your friends" desc="Start a live Kahoot-style battle in a group" onClick={() => nav('/groups')} icon={<Swords />} />
+        {(openMistakes ?? 0) > 0 && <QuestCard title={`Fix ${openMistakes} ${openMistakes === 1 ? 'mistake' : 'mistakes'}`} desc="Retry the questions you got wrong until you master them" onClick={() => nav('/mistakes')} icon={<RotateCcw />} />}
         {(due ?? 0) > 0 && <QuestCard title={`Review ${due} due flashcards`} desc="Spaced repetition keeps them in memory" reward={due! * 2} onClick={() => dueInfo?.docId && nav(`/doc/${dueInfo.docId}?tab=flashcards`)} icon={<Layers />} />}
       </div>
 

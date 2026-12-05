@@ -68,6 +68,8 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 | `AI_TOTAL_BUDGET_MS` | Time limit for one request across all providers (default 120000; the function may run 300 s, set in `vercel.json`) |
 | `ALLOWED_ORIGINS` | CORS for `/api/ai` (default `*`) |
 
+**Speed:** every task except answer keys and marking (`mcqs`, `grade`, `explainBack`, `guessPaper`, `doubt`) tries the fast *lite* model first, with thinking switched off; the main model stays as the backup. Chat sends only the chapter pages that match the question (about 14,000 characters), not the whole book.
+
 **How the fallback works** (`api/_lib/runner.ts`):
 
 1. Providers are tried in order: Gemini, then Groq, then the extra provider (only those with keys).
@@ -161,7 +163,7 @@ CLOUDFLARE_TURN_KEY_API_TOKEN=...
 
 `/api/turn` then hands each caller short-lived TURN credentials. Any other TURN server works too (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` server-side, or the build-time `VITE_TURN_URLS` / `VITE_TURN_USERNAME` / `VITE_TURN_CREDENTIAL`). If the phone blocks call audio until a tap, the call panel shows **Tap to hear your friends**.
 
-The call UI is a floating, draggable, minimisable panel mounted at the app root, so you can keep studying and switching pages during a call.
+The call UI is a floating, draggable, minimisable panel mounted at the app root, so you can keep studying and switching pages during a call. The **Calls** tab opens the same call full screen (Zoom style); **Keep studying** drops back to the floating panel.
 
 ---
 
@@ -201,6 +203,8 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 34 | Pictures: chapter explained as an illustrated storyboard (Cloudflare → Gemini → Pollinations) | `features/VisualTab.tsx`, `api/image.ts`, `lib/images.ts` |
 | 35 | Group chat (real-time, typing indicator, unread badge) | `features/group/GroupChat.tsx` |
 | 36 | **Ask Ms. Noor** — AI tutor chatbot on every page: answers from the open chapter with "Page X" citations, general tutor + app guide elsewhere, follow-up suggestions, buttons that open the right tool, voice input + read aloud, history saved per chapter | `features/chat/ChatBot.tsx`, `lib/chat.ts`, `chat` task in `api/_lib/tasks.ts` |
+| 37 | **Calls tab** — Zoom-style call screen: gallery / speaker view, screen-share stage, participants list, in-call chat (the group's chat), emoji reactions, raise hand, call timer, full screen; lobby shows which groups are live, with a camera + mic check | `pages/CallsPage.tsx` |
+| 38 | **Teacher tab** — full-page chat with your teacher, plus a picker of 8 original cartoon teachers with joke qualifications and levels (Rookie → Legend). The chosen teacher's name, face and personality are used in chat everywhere; explanations and quizzes are unchanged | `pages/TeacherPage.tsx`, `lib/teachers.ts`, `components/TeacherFace.tsx` |
 
 ## Project structure
 

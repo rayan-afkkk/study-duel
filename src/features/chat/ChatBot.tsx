@@ -7,7 +7,8 @@ import { db } from '@/lib/db'
 import { askNoor, chatKey, clearChat, loadChat, saveChat } from '@/lib/chat'
 import { useSettings } from '@/lib/settings'
 import { speakOnce, ttsSupported } from '@/lib/speech'
-import { TeacherAvatar } from '@/components/TeacherAvatar'
+import { TeacherFace } from '@/components/TeacherFace'
+import { getTeacher } from '@/lib/teachers'
 import { MicButton } from '@/components/MicButton'
 import { PageBadge } from '@/components/DocViewer'
 import { Inline } from '@/components/RichText'
@@ -66,8 +67,11 @@ function NoorText({ text, urdu }: { text: string; urdu: boolean }) {
   )
 }
 
-/** "Ask Ms. Noor" — floating AI tutor on every app page. Chapter-aware inside a chapter. */
-export function ChatBot() {
+/**
+ * The AI teacher chat (the student's chosen teacher, Ms. Noor by default). Floating pill + panel on every app page
+ * (chapter-aware inside a chapter), or, with `page`, the full chat of the Teacher tab for the chapter picked there.
+ */
+export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId?: string } = {}) {
   const location = useLocation()
   const [params] = useSearchParams()
   const nav = useNavigate()
@@ -77,8 +81,11 @@ export function ChatBot() {
   const inCall = useCall().state.status !== 'idle'
   const urdu = s.language === 'ur'
 
-  const docId = location.pathname.match(/^\/doc\/([^/]+)/)?.[1]
-  const tab = docId ? params.get('tab') ?? 'explain' : undefined
+  const routeDoc = location.pathname.match(/^\/doc\/([^/]+)/)?.[1]
+  const docId = page ? chapterId : routeDoc
+  const tab = !page && docId ? params.get('tab') ?? 'explain' : undefined
+  const teacher = getTeacher(s.teacher)
+  const askLabel = teacher.id === 'noor' ? 'Ask Noor' : `Ask ${teacher.short}`
   const key = chatKey(docId)
   const [docTitle, setDocTitle] = useState<string>()
   useEffect(() => {
@@ -90,7 +97,8 @@ export function ChatBot() {
     }
   }, [docId])
 
-  const [open, setOpen] = useState(false)
+  const [openState, setOpen] = useState(false)
+  const open = page || openState
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
   // which conversation is waiting for an answer (switching chapters mid-answer must not block the other chat)
@@ -122,6 +130,7 @@ export function ChatBot() {
   useEffect(() => {
     if (!open) return
     if (!phone) setTimeout(() => inputRef.current?.focus(), 50)
+    if (page) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -150,7 +159,7 @@ export function ChatBot() {
     const ctrl = new AbortController()
     abortRef.current = ctrl
     try {
-      const reply = await askNoor({ question: userMsg.text, history, docId, tab, signal: ctrl.signal })
+      const reply = await askNoor({ question: userMsg.text, history, docId, tab, signal: ctrl.signal, teacher })
       const after = [...next, reply]
       await saveChat(sendKey, after, docId)
       if (keyRef.current === sendKey) setMessages(after)
@@ -197,7 +206,7 @@ export function ChatBot() {
   }
 
   const clear = async () => {
-    if (!messages.length || !confirm('Clear this conversation with Ms. Noor?')) return
+    if (!messages.length || !confirm(`Clear this conversation with ${teacher.short}?`)) return
     stop()
     await clearChat(key)
     setMessages([])
@@ -211,10 +220,13 @@ export function ChatBot() {
   const focusTab = !!docId && ['mcqs', 'flashcards', 'arena'].includes(tab ?? '')
   const hideBubble = phone && ((/^\/groups\/[^/]+/.test(location.pathname) && params.get('tab') === 'chat') || inCall || focusTab)
 
+  // the Teacher tab shows the full chat itself, so the floating one steps aside there
+  if (!page && location.pathname.startsWith('/teacher')) return null
+
   return (
     <>
       <AnimatePresence>
-        {!open && !hideBubble && (
+        {!page && !open && !hideBubble && (
           <motion.button
             key="fab"
             initial={{ scale: 0, opacity: 0 }}
@@ -227,13 +239,13 @@ export function ChatBot() {
               'no-print fixed bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 rounded-full bg-coral p-1.5 pr-4 text-white shadow-xl shadow-coral/30 lg:bottom-6',
               inCall ? 'right-[470px]' : 'right-4 lg:right-6',
             )}
-            aria-label="Ask Ms. Noor, your AI tutor"
+            aria-label={`${askLabel}, your AI teacher`}
             data-chatbot-open
           >
             <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-white/15">
-              <TeacherAvatar speaking={false} size={40} />
+              <TeacherFace teacher={teacher} size={40} />
             </span>
-            <span className="text-sm font-semibold">Ask Noor</span>
+            <span className="text-sm font-semibold">{askLabel}</span>
           </motion.button>
         )}
       </AnimatePresence>
@@ -243,22 +255,22 @@ export function ChatBot() {
           <motion.div
             key="panel"
             role="dialog"
-            aria-label="Ask Ms. Noor"
-            initial={phone ? { y: '100%' } : { opacity: 0, y: 20, scale: 0.97 }}
+            aria-label={`Chat with ${teacher.short}`}
+            initial={page ? false : phone ? { y: '100%' } : { opacity: 0, y: 20, scale: 0.97 }}
             animate={phone ? { y: 0 } : { opacity: 1, y: 0, scale: 1 }}
             exit={phone ? { y: '100%' } : { opacity: 0, y: 20, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
             className={cn(
-              'no-print fixed z-50 flex flex-col overflow-hidden border bg-card shadow-2xl',
-              phone ? 'inset-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]' : 'bottom-6 right-6 h-[min(680px,calc(100vh-48px))] w-[410px] rounded-4xl',
+              page ? 'surface flex h-full min-h-[520px] flex-col overflow-hidden p-0' : 'no-print fixed z-50 flex flex-col overflow-hidden border bg-card shadow-2xl',
+              page ? '' : phone ? 'inset-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]' : 'bottom-6 right-6 h-[min(680px,calc(100vh-48px))] w-[410px] rounded-4xl',
             )}
             data-chatbot
           >
             {/* header */}
             <div className="flex items-center gap-3 border-b px-4 py-3">
-              <TeacherAvatar speaking={pending || !!speakingId} size={44} />
+              <TeacherFace teacher={teacher} speaking={pending || !!speakingId} size={44} />
               <div className="min-w-0 flex-1">
-                <p className="font-semibold leading-tight">Ms. Noor</p>
+                <p className="font-semibold leading-tight">{teacher.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{docTitle ? `Helping with: ${docTitle}` : 'Your AI study buddy'}</p>
               </div>
               {messages.length > 0 && (
@@ -266,16 +278,16 @@ export function ChatBot() {
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
-              <button onClick={() => setOpen(false)} className="rounded-full p-2.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground" aria-label="Close chat">
+              {!page && <button onClick={() => setOpen(false)} className="rounded-full p-2.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground" aria-label="Close chat">
                 <X className="h-5 w-5" />
-              </button>
+              </button>}
             </div>
 
             {/* messages */}
             <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" data-chatbot-messages>
               {messages.length === 0 && (
                 <div className="flex flex-col items-center px-2 pt-4 text-center">
-                  <TeacherAvatar speaking={false} size={88} />
+                  <TeacherFace teacher={teacher} size={88} />
                   <p className="mt-3 font-serif text-3xl leading-tight">Assalam-o-Alaikum! 👋</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {docTitle
@@ -301,7 +313,7 @@ export function ChatBot() {
                 ) : (
                   <div key={m.id} className="flex gap-2" data-chat-msg={m.error ? 'error' : 'assistant'}>
                     <div className="mt-1 h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary">
-                      <TeacherAvatar speaking={speakingId === m.id} size={32} />
+                      <TeacherFace teacher={teacher} speaking={speakingId === m.id} size={32} />
                     </div>
                     <div className="min-w-0 max-w-[88%] flex-1">
                       <div className={cn('rounded-3xl rounded-tl-md px-4 py-3', m.error ? 'border border-coral/40 bg-coral-soft/50' : 'bg-secondary')}>
@@ -356,7 +368,7 @@ export function ChatBot() {
               {pending && (
                 <div className="flex items-center gap-2" data-chat-typing>
                   <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary">
-                    <TeacherAvatar speaking size={32} />
+                    <TeacherFace teacher={teacher} speaking size={32} />
                   </div>
                   <div className="flex items-center gap-1 rounded-3xl rounded-tl-md bg-secondary px-4 py-3">
                     {[0, 1, 2].map((d) => (
@@ -388,8 +400,8 @@ export function ChatBot() {
                     send(input)
                   }
                 }}
-                placeholder={docId ? 'Ask about this chapter…' : 'Ask Ms. Noor anything…'}
-                aria-label="Message Ms. Noor"
+                placeholder={docId ? 'Ask about this chapter…' : `Ask ${teacher.short} anything…`}
+                aria-label={`Message ${teacher.short}`}
                 className={cn(
                   'max-h-32 min-h-[44px] flex-1 resize-none rounded-3xl border bg-secondary/50 px-4 py-2.5 text-[15px] leading-snug focus:border-coral focus:outline-none focus:ring-2 focus:ring-coral/30',
                   urdu && 'urdu',
@@ -408,7 +420,7 @@ export function ChatBot() {
             </form>
             <p className="px-4 pb-2 text-center text-[10px] text-muted-foreground">
               <MessageCircle className="mr-1 inline h-3 w-3" />
-              Ms. Noor is an AI and can make mistakes — check important facts in your book.
+              {teacher.short} is an AI and can make mistakes — check important facts in your book.
             </p>
           </motion.div>
         )}

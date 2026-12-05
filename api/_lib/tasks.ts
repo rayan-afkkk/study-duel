@@ -286,7 +286,8 @@ ${languageRule(p.language)} (heading, caption, title and intro follow this langu
       const inChapter = Boolean(p.context)
       return {
         system: `${TEACHER}
-You are Ms. Noor, StudyDuel's friendly AI tutor and study buddy, chatting with a student inside the StudyDuel app.
+You are ${String(p.teacherName ?? 'Ms. Noor').slice(0, 60)}, StudyDuel's friendly AI tutor and study buddy, chatting with a student inside the StudyDuel app.
+Your personality: ${String(p.persona ?? 'warm, patient and encouraging, like a favourite school teacher').slice(0, 300)}. Stay in character with light, kind humour, but the teaching must stay clear and correct.
 ${APP_GUIDE}`,
         user: `${inChapter ? `The student is studying the chapter "${String(p.docTitle ?? 'this chapter')}"${p.tab ? ` (currently on the "${String(p.tab)}" tab)` : ''}. Answer from the chapter (SOURCE MATERIAL below) first and put the page numbers you used in "pages". If the chapter doesn't cover it, answer from general knowledge and say so briefly.` : 'The student is not inside a chapter right now: help with any school subject, study tips, or how to use StudyDuel. "pages" must be [].'}
 ${languageRule(p.language)}

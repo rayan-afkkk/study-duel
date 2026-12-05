@@ -1,6 +1,6 @@
 import { NavLink, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { BookX, CalendarDays, Home, Moon, PanelLeftClose, PanelLeftOpen, Sun, Swords, User, Users } from 'lucide-react'
+import { BookX, CalendarDays, GraduationCap, Home, Video, Moon, PanelLeftClose, PanelLeftOpen, Sun, Swords, User, Users } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn, isTypingTarget } from '@/lib/utils'
 import { setSettings, useSettings } from '@/lib/settings'
@@ -14,6 +14,8 @@ const NAV = [
   { to: '/plan', label: 'Plan', icon: CalendarDays },
   { to: '/mistakes', label: 'Mistakes', icon: BookX },
   { to: '/groups', label: 'Groups', icon: Users },
+  { to: '/calls', label: 'Calls', icon: Video },
+  { to: '/teacher', label: 'Teacher', icon: GraduationCap },
   { to: '/profile', label: 'Account', icon: User },
 ]
 
@@ -178,13 +180,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
-        <div className="mx-auto flex max-w-lg items-stretch justify-around px-2 pt-2">
-          {NAV.map(({ to, label, icon: Icon }) => (
+        {/* phones: six tabs (Mistakes is reached from Home and Plan) */}
+        <div className="mx-auto flex max-w-lg items-stretch justify-around px-1 pt-2">
+          {NAV.filter((n) => n.to !== '/mistakes').map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               className={({ isActive }) =>
-                cn('flex flex-1 flex-col items-center gap-1 pb-2 text-[11px] transition-colors', isActive ? 'font-semibold text-foreground' : 'text-muted-foreground')
+                cn('flex min-w-0 flex-1 flex-col items-center gap-1 pb-2 text-[11px] transition-colors', isActive ? 'font-semibold text-foreground' : 'text-muted-foreground')
               }
             >
               {({ isActive }) => (

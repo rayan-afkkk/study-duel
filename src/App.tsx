@@ -23,6 +23,8 @@ const GroupDetail = lazyPage(() => import('./pages/GroupDetail'))
 const LiveBattle = lazyPage(() => import('./pages/LiveBattle'))
 const Join = lazyPage(() => import('./pages/Join'))
 const Profile = lazyPage(() => import('./pages/Profile'))
+const TeacherPage = lazyPage(() => import('./pages/TeacherPage'))
+const CallsPage = lazyPage(() => import('./pages/CallsPage'))
 const NotFound = lazyPage(() => import('./pages/NotFound'))
 
 /** Enter-only page animation: the new page appears immediately (no waiting for the old one to fade out). */
@@ -81,6 +83,8 @@ export default function App() {
         <Route path="/join" element={<Page><Join /></Page>} />
         <Route path="/join/:code" element={<Page><Join /></Page>} />
         <Route path="/profile" element={<Page><Profile /></Page>} />
+        <Route path="/teacher" element={<Page><TeacherPage /></Page>} />
+        <Route path="/calls" element={<Page><CallsPage /></Page>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

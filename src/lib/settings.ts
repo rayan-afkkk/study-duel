@@ -14,6 +14,8 @@ export interface Settings {
   localName: string
   /** colour theme id (see lib/themes.ts) */
   palette: string
+  /** chosen chat teacher (see lib/teachers.ts) */
+  teacher: string
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   speechRate: 1,
   localName: 'Student',
   palette: DEFAULT_PALETTE,
+  teacher: 'noor',
 }
 
 function load(): Settings {

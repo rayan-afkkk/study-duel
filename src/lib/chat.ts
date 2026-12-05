@@ -1,3 +1,4 @@
+import { relevantPages } from './relevant'
 /** "Ask Ms. Noor" — the in-app AI tutor. Conversations are saved per chapter on this device. */
 import type { ChatData } from '@shared/schemas'
 import { callAi, fixPages } from './aiClient'
@@ -35,7 +36,7 @@ function cleanActions(actions: ChatData['actions'], inChapter: boolean): ChatMsg
 }
 
 /** Ask Ms. Noor. In a chapter she answers from it (with page numbers); elsewhere she's a general tutor + app guide. */
-export async function askNoor(opts: { question: string; history: ChatMsg[]; docId?: string; tab?: string; signal?: AbortSignal }): Promise<ChatMsg> {
+export async function askNoor(opts: { question: string; history: ChatMsg[]; docId?: string; tab?: string; signal?: AbortSignal; teacher?: { name: string; persona: string } }): Promise<ChatMsg> {
   const s = getSettings()
   let context: string | undefined
   let docTitle: string | undefined
@@ -43,7 +44,7 @@ export async function askNoor(opts: { question: string; history: ChatMsg[]; docI
   if (opts.docId) {
     const doc = await db.documents.get(opts.docId)
     if (doc) {
-      context = (await getDocContext(opts.docId)).slice(0, 80_000)
+      context = relevantPages(await getDocContext(opts.docId), [opts.question, ...opts.history.filter((m) => m.role === 'user').slice(-2).map((m) => m.text)].join(' '))
       docTitle = doc.title
       pageCount = doc.pageCount
     }
@@ -52,7 +53,7 @@ export async function askNoor(opts: { question: string; history: ChatMsg[]; docI
     .filter((m) => !m.error)
     .slice(-8)
     .map((m) => ({ role: m.role, text: m.text.slice(0, 1200) }))
-  const res = await callAi('chat', { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language }, { signal: opts.signal })
+  const res = await callAi('chat', { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language, teacherName: opts.teacher?.name, persona: opts.teacher?.persona }, { signal: opts.signal })
   const d = fixPages(res.data, pageCount)
   return {
     id: uid(),

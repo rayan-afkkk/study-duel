@@ -40,6 +40,10 @@ export interface CallParticipant {
   screen?: MediaStream
   /** camera video, when they turned it on */
   video?: MediaStream
+  /** raised hand */
+  hand: boolean
+  /** last emoji reaction (shown for a few seconds) */
+  reaction?: { emoji: string; at: number }
 }
 
 export interface CallSnapshot {
@@ -49,6 +53,9 @@ export interface CallSnapshot {
   muted: boolean
   sharing: boolean
   camera: boolean
+  hand: boolean
+  /** when this device joined (for the call timer) */
+  joinedAt?: number
   activeSpeaker?: string
   /** the browser blocked call audio until the user taps */
   audioBlocked?: boolean
@@ -85,6 +92,9 @@ interface RemoteInfo {
   muted: boolean
   sharing: boolean
   camera?: boolean
+  hand?: boolean
+  reaction?: string | null
+  reactionAt?: number
   cameraStreamId?: string | null
   screenStreamId?: string | null
   lastSeen?: number
@@ -169,7 +179,8 @@ export class CallManager {
   private levels = new Map<string, number>()
   private heartbeat?: ReturnType<typeof setInterval>
   private meter?: ReturnType<typeof setInterval>
-  private state: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false }
+  private state: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false, hand: false }
+  private myReaction?: { emoji: string; at: number }
   private camera?: MediaStream
   private ice: RTCIceServer[] = iceServers()
   private listeners = new Set<(s: CallSnapshot) => void>()
@@ -256,7 +267,7 @@ export class CallManager {
 
     this.heartbeat = setInterval(() => updateDoc(doc(this.participantsCol(), this.me.uid), { lastSeen: Date.now() }).catch(() => {}), 15_000)
     this.meter = setInterval(() => this.measure(), 150)
-    this.patch({ status: 'in-call' })
+    this.patch({ status: 'in-call', joinedAt: Date.now() })
     window.addEventListener('beforeunload', this.onUnload)
   }
 
@@ -272,6 +283,7 @@ export class CallManager {
       muted: this.state.muted,
       sharing: this.state.sharing,
       camera: this.state.camera,
+      hand: this.state.hand,
       cameraStreamId: this.camera?.id ?? null,
       screenStreamId: this.screen?.id ?? null,
       lastSeen: Date.now(),
@@ -458,6 +470,21 @@ export class CallManager {
     updateDoc(doc(this.participantsCol(), this.me.uid), { camera: true, cameraStreamId: stream.id }).catch(() => {})
   }
 
+  toggleHand() {
+    const hand = !this.state.hand
+    this.patch({ hand })
+    updateDoc(doc(this.participantsCol(), this.me.uid), { hand }).catch(() => {})
+  }
+
+  /** a quick emoji everyone sees on your tile for a few seconds */
+  react(emoji: string) {
+    const at = Date.now()
+    this.myReaction = { emoji, at }
+    this.emit()
+    updateDoc(doc(this.participantsCol(), this.me.uid), { reaction: emoji, reactionAt: at }).catch(() => {})
+    setTimeout(() => this.emit(), 4200)
+  }
+
   stopCamera() {
     if (!this.camera) return
     this.camera.getTracks().forEach((t) => t.stop())
@@ -557,7 +584,7 @@ export class CallManager {
     this.camera?.getTracks().forEach((t) => t.stop())
     this.camera = undefined
     this.audioCtx?.close().catch(() => {})
-    this.patch({ status: 'idle', participants: [], sharing: false, camera: false })
+    this.patch({ status: 'idle', participants: [], sharing: false, camera: false, hand: false, joinedAt: undefined })
     try {
       await deleteDoc(doc(this.participantsCol(), this.me.uid))
       await this.cleanupMySignals()
@@ -596,6 +623,8 @@ export class CallManager {
         connection: 'self',
         screen: this.screen,
         video: this.camera,
+        hand: this.state.hand,
+        reaction: this.myReaction && Date.now() - this.myReaction.at < 4000 ? this.myReaction : undefined,
       })
     }
     for (const [id, p] of this.peers) {
@@ -616,6 +645,8 @@ export class CallManager {
         stream: p.stream,
         screen,
         video,
+        hand: !!r?.hand,
+        reaction: r?.reaction && r.reactionAt && Date.now() - r.reactionAt < 4000 ? { emoji: r.reaction, at: r.reactionAt } : undefined,
       })
     }
     const loudest = participants.filter((p) => p.speaking).sort((a, b) => b.level - a.level)[0]

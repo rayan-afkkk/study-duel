@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CallManager, type CallSnapshot } from '@/lib/call/CallManager'
@@ -8,21 +9,24 @@ interface CallCtx {
   state: CallSnapshot
   groupId?: string
   groupName?: string
-  start: (gid: string, groupName: string) => Promise<void>
+  start: (gid: string, groupName: string, opts?: { video?: boolean }) => Promise<void>
   leave: () => Promise<void>
   toggleMute: () => void
   toggleShare: () => void
   toggleCamera: () => void
+  toggleHand: () => void
+  react: (emoji: string) => void
   manager?: CallManager
 }
 
-const IDLE: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false }
-const Ctx = createContext<CallCtx>({ state: IDLE, start: async () => {}, leave: async () => {}, toggleMute: () => {}, toggleShare: () => {}, toggleCamera: () => {} })
+const IDLE: CallSnapshot = { status: 'idle', participants: [], muted: false, sharing: false, camera: false, hand: false }
+const Ctx = createContext<CallCtx>({ state: IDLE, start: async () => {}, leave: async () => {}, toggleMute: () => {}, toggleShare: () => {}, toggleCamera: () => {}, toggleHand: () => {}, react: () => {} })
 export const useCall = () => useContext(Ctx)
 
 /** Mounted at the app root so a call keeps running while you navigate and study. */
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
+  const onCallsPage = useLocation().pathname.startsWith('/calls')
   const mgr = useRef<CallManager | undefined>(undefined)
   const [state, setState] = useState<CallSnapshot>(IDLE)
   const [group, setGroup] = useState<{ id: string; name: string }>()
@@ -36,7 +40,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const start = useCallback(
-    async (gid: string, name: string) => {
+    async (gid: string, name: string, opts?: { video?: boolean }) => {
       if (!user) return void toast.error('Sign in to start a call')
       if (mgr.current) {
         if (mgr.current.gid === gid) return
@@ -48,6 +52,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       m.subscribe(setState)
       try {
         await m.join()
+        if (opts?.video) await m.startCamera()
       } catch (e) {
         const msg = (e as Error).message
         toast.error(msg === 'mic' ? 'Microphone permission is needed for voice calls.' : msg === 'full' ? 'This call is full right now.' : `Could not join call: ${msg}`)
@@ -71,12 +76,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
     toggleMute: () => mgr.current?.toggleMute(),
     toggleShare: () => (state.sharing ? mgr.current?.stopShare() : mgr.current?.startShare()),
     toggleCamera: () => (state.camera ? mgr.current?.stopCamera() : mgr.current?.startCamera()),
+    toggleHand: () => mgr.current?.toggleHand(),
+    react: (emoji: string) => mgr.current?.react(emoji),
   }
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      {state.status !== 'idle' && <CallPanel />}
+      {/* the Calls tab shows the full call screen itself */}
+      {state.status !== 'idle' && !onCallsPage && <CallPanel />}
     </Ctx.Provider>
   )
 }
