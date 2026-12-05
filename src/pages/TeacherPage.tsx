@@ -23,7 +23,7 @@ const FILTERS = [
   { id: 'science', label: 'Science' },
   { id: 'maths', label: 'Maths' },
   { id: 'english', label: 'English' },
-  { id: 'urdu', label: 'Urdu' },
+  { id: 'history', label: 'History' },
   { id: 'computer', label: 'Computer' },
 ]
 
