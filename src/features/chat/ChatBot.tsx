@@ -6,7 +6,8 @@ import type { ChatMsg } from '@/lib/db'
 import { db } from '@/lib/db'
 import { askNoor, chatKey, clearChat, loadChat, saveChat } from '@/lib/chat'
 import { useSettings } from '@/lib/settings'
-import { speakOnce, ttsSupported } from '@/lib/speech'
+import { speakOnce, stopSpeaking, ttsSupported } from '@/lib/speech'
+import { cloudVoiceOn } from '@/lib/cloudVoice'
 import { TeacherFace } from '@/components/TeacherFace'
 import { getTeacher } from '@/lib/teachers'
 import { MicButton } from '@/components/MicButton'
@@ -138,8 +139,8 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
 
   // stop talking when the panel closes
   useEffect(() => {
-    if (!open && speakingId && ttsSupported()) {
-      speechSynthesis.cancel()
+    if (!open && speakingId) {
+      stopSpeaking()
       setSpeakingId(null)
     }
   }, [open, speakingId])
@@ -187,15 +188,15 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
   }
 
   const speak = async (m: ChatMsg) => {
-    if (!ttsSupported()) return
+    if (!ttsSupported() && !cloudVoiceOn()) return
     if (speakingId === m.id) {
-      speechSynthesis.cancel()
+      stopSpeaking()
       setSpeakingId(null)
       return
     }
     setSpeakingId(m.id)
     const plain = m.text.replace(/\*\*/g, '').replace(/^\s*[-•*]\s+/gm, '')
-    await speakOnce(plain, s.language)
+    await speakOnce(plain, s.language, 1, teacher.voice)
     setSpeakingId((cur) => (cur === m.id ? null : cur))
   }
 
@@ -333,7 +334,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
                           </button>
                         ) : (
                           <>
-                            {ttsSupported() && (
+                            {(ttsSupported() || cloudVoiceOn()) && (
                               <button
                                 onClick={() => speak(m)}
                                 className="rounded-full p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground"

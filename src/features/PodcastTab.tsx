@@ -8,7 +8,7 @@ import { P } from '@/lib/params'
 import { AsyncState } from '@/components/AsyncState'
 import { TeacherAvatar } from '@/components/TeacherAvatar'
 import { Button } from '@/components/ui/button'
-import { SpeechQueue, loadVoices, pickHostVoices, langCode, ttsSupported } from '@/lib/speech'
+import { SpeechQueue, loadVoices, pickHostVoices, langCode, ttsSupported, type SpeakItem } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { MathText } from '@/components/MathText'
 
@@ -35,17 +35,20 @@ export function PodcastTab({ doc }: { doc: StudyDoc }) {
     const q = new SpeechQueue({ onIndex: setIndex, onState: setState, onBoundary: () => setPulse((p) => p + 1) })
     q.setRate(rateRef.current) // a new episode keeps the speed the student picked
     queue.current = q
-    loadVoices().then(() => {
-      // Ayesha gets a female voice and Bilal a male one when the device has them
+    const build = () => {
+      // Ayesha gets a female voice and Bilal a male one (natural cloud voice, or the device's voices)
       const [va, vb] = pickHostVoices(s.language)
       const sameVoice = va === vb
-      q.load(
-        lines.map((l) => {
-          const host = l.speaker.toUpperCase().startsWith('B') ? 'B' : 'A'
-          // natural pitch for real voices; only nudge it when both hosts must share one voice
-          return { text: l.text, voice: host === 'A' ? va : vb, pitch: sameVoice ? HOSTS[host].pitch : 1, lang: langCode(s.language) }
-        }),
-      )
+      return lines.map((l): SpeakItem => {
+        const host = l.speaker.toUpperCase().startsWith('B') ? 'B' : 'A'
+        // natural pitch for real voices; only nudge it when both hosts must share one voice
+        return { text: l.text, voice: host === 'A' ? va : vb, pitch: sameVoice ? HOSTS[host].pitch : 1, lang: langCode(s.language), gender: host === 'A' ? 'f' : 'm' }
+      })
+    }
+    // load straight away so Play works at once; swap in better device voices when the list arrives (if not playing)
+    q.load(build())
+    loadVoices().then(() => {
+      if (queue.current === q && q.status === 'stopped') q.load(build())
     })
     return () => q.stop()
   }, [lines, s.language])

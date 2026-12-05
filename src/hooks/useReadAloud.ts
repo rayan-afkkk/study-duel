@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Language } from '@shared/schemas'
 import { loadVoices, pickVoices, SpeechQueue, langCode, type SpeakItem } from '@/lib/speech'
 import { getSettings, setSettings } from '@/lib/settings'
+import { getTeacher } from '@/lib/teachers'
 
 /** Sentence-by-sentence read-aloud with highlight index, speed control and mouth "pulse". */
 export function useReadAloud(sentences: string[], lang: Language) {
@@ -24,12 +25,17 @@ export function useReadAloud(sentences: string[], lang: Language) {
 
   useEffect(() => {
     let cancelled = false
-    loadVoices().then(() => {
-      if (cancelled) return
+    // the natural cloud voice matches your chosen teacher (female / male)
+    const gender = getTeacher(getSettings().teacher).voice
+    const build = (): SpeakItem[] => {
       const [voice] = pickVoices(lang)
-      const items: SpeakItem[] = sentences.map((text) => ({ text, voice, lang: langCode(lang) }))
-      queue.current!.load(items)
-      setIndex(-1)
+      return sentences.map((text) => ({ text, voice, lang: langCode(lang), gender }))
+    }
+    // load straight away so Play works at once; swap in the best device voice when the list arrives (if not playing)
+    queue.current!.load(build())
+    setIndex(-1)
+    loadVoices().then(() => {
+      if (!cancelled && queue.current!.status === 'stopped') queue.current!.load(build())
     })
     return () => {
       cancelled = true

@@ -3,6 +3,7 @@
  */
 import type { Language } from '@shared/schemas'
 import { mathToSpeech, protectMath } from './math'
+import { cloudVoiceFits, cloudVoiceOn, cloudVoiceReady, fetchSpeech, playClip, stopCloudAudio, unlockCloudAudio, type VoiceGender } from './cloudVoice'
 
 export const ttsSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window
 export const sttSupported = () =>
@@ -173,6 +174,8 @@ export interface SpeakItem {
   voice?: SpeechSynthesisVoice
   pitch?: number
   lang?: string
+  /** which ElevenLabs voice to use when the natural cloud voice is on */
+  gender?: VoiceGender
 }
 
 export interface PlayerEvents {
@@ -208,8 +211,10 @@ export class SpeechQueue {
   }
 
   play(from = this.index) {
-    if (!ttsSupported() || !this.items.length) return
-    speechSynthesis.cancel()
+    if (!this.items.length || (!ttsSupported() && !cloudVoiceOn())) return
+    unlockCloudAudio()
+    stopCloudAudio()
+    if (ttsSupported()) speechSynthesis.cancel()
     this.index = Math.max(0, Math.min(from, this.items.length - 1))
     this.setState('playing')
     this.speakCurrent()
@@ -218,7 +223,8 @@ export class SpeechQueue {
   pause() {
     if (this.state !== 'playing') return
     this.token++
-    speechSynthesis.cancel() // cancel + replay current sentence is more reliable than speechSynthesis.pause()
+    stopCloudAudio()
+    if (ttsSupported()) speechSynthesis.cancel() // cancel + replay current sentence is more reliable than speechSynthesis.pause()
     this.setState('paused')
   }
 
@@ -228,6 +234,7 @@ export class SpeechQueue {
 
   stop() {
     this.token++
+    stopCloudAudio()
     if (ttsSupported()) speechSynthesis.cancel()
     this.setState('stopped')
   }
@@ -251,19 +258,45 @@ export class SpeechQueue {
     }
     const token = ++this.token
     const lang = item.voice?.lang ?? item.lang ?? 'en-GB'
+    this.events.onIndex?.(this.index)
+    if (cloudVoiceFits(item.text, lang)) void this.speakCloud(item, lang, token)
+    else this.speakDevice(item, lang, token)
+  }
+
+  private next(token: number, wait = 0) {
+    setTimeout(() => {
+      if (token !== this.token || this.state !== 'playing') return
+      this.index++
+      this.speakCurrent()
+    }, wait)
+  }
+
+  /** Natural ElevenLabs voice; the next sentence is fetched while this one plays so there is no gap. */
+  private async speakCloud(item: SpeakItem, lang: string, token: number) {
+    const live = () => token === this.token && this.state === 'playing'
+    if (!(await cloudVoiceReady())) return live() && this.speakDevice(item, lang, token)
+    const url = fetchSpeech(humanize(item.text, lang), item.gender)
+    const nxt = this.items[this.index + 1]
+    if (nxt && cloudVoiceFits(nxt.text, nxt.voice?.lang ?? nxt.lang ?? lang)) void fetchSpeech(humanize(nxt.text, lang), nxt.gender)
+    const clip = await url
+    if (!live()) return
+    if (!clip) return this.speakDevice(item, lang, token)
+    const r = await playClip(clip, this.rate, () => this.events.onBoundary?.())
+    if (!live()) return
+    if (r === 'error') return this.speakDevice(item, lang, token)
+    this.next(token, 280 / this.rate)
+  }
+
+  /** The device's own voice (Web Speech API), phrase by phrase with natural pauses. */
+  private speakDevice(item: SpeakItem, lang: string, token: number) {
+    if (!ttsSupported()) return this.stop()
     // Online voices take a moment to start each utterance, so only split them at sentence ends.
     const local = item.voice ? item.voice.localService : true
     const phrases = toPhrases(humanize(item.text, lang), local)
     // A person reads a touch slower than the engine's default, with slight natural variation.
     const rate = this.rate * 0.93
     const basePitch = item.pitch ?? 1
-    this.events.onIndex?.(this.index)
-
-    const next = () => {
-      if (token !== this.token || this.state !== 'playing') return
-      this.index++
-      this.speakCurrent()
-    }
+    const next = () => this.next(token)
     const speakPhrase = (j: number) => {
       if (token !== this.token || this.state !== 'playing') return
       const ph = phrases[j]
@@ -293,8 +326,65 @@ export class SpeechQueue {
   }
 }
 
-/** Speak a single string and resolve when finished (or after a safety timeout — some phones never fire "end"). */
-export function speakOnce(text: string, lang: Language = 'en', rate = 1): Promise<void> {
+let onceToken = 0
+/** Stop whatever speakOnce / the cloud voice is saying. */
+export function stopSpeaking() {
+  onceToken++
+  stopCloudAudio()
+  if (ttsSupported()) speechSynthesis.cancel()
+}
+
+/** Chunks of whole sentences that fit one cloud-voice request. */
+function chunkForCloud(text: string, max = 900): string[] {
+  const out: string[] = []
+  let buf = ''
+  for (const s of splitSentences(text)) {
+    if (buf && buf.length + s.length + 1 > max) {
+      out.push(buf)
+      buf = ''
+    }
+    buf = buf ? `${buf} ${s}` : s.slice(0, max)
+  }
+  if (buf) out.push(buf)
+  return out
+}
+
+/**
+ * Speak a single string and resolve when finished. Uses the natural ElevenLabs voice when it is set up (call it
+ * straight from a tap), otherwise the device voice.
+ */
+export async function speakOnce(text: string, lang: Language = 'en', rate = 1, gender: VoiceGender = 'f'): Promise<void> {
+  unlockCloudAudio()
+  const token = ++onceToken
+  const code = langCode(lang)
+  if (cloudVoiceFits(text, code) && (await cloudVoiceReady())) {
+    const chunks = chunkForCloud(humanize(text, code))
+    const clips = chunks.map((c, i) => (i < 2 ? fetchSpeech(c, gender) : null))
+    let ok = chunks.length > 0
+    for (let i = 0; i < chunks.length && ok; i++) {
+      if (i + 1 < chunks.length && !clips[i + 1]) clips[i + 1] = fetchSpeech(chunks[i + 1], gender)
+      const url = await (clips[i] ?? fetchSpeech(chunks[i], gender))
+      if (token !== onceToken) return
+      if (!url) {
+        ok = i > 0 // part already spoken: don't start over in another voice
+        if (!ok) break
+        return
+      }
+      const r = await playClip(url, rate)
+      if (r === 'stopped' || token !== onceToken) return
+      if (r === 'error') {
+        if (i > 0) return
+        ok = false
+      }
+    }
+    if (ok) return
+  }
+  if (token !== onceToken) return
+  return speakOnceDevice(text, lang, rate)
+}
+
+/** Speak with the device voice and resolve when finished (or after a safety timeout — some phones never fire "end"). */
+function speakOnceDevice(text: string, lang: Language, rate: number): Promise<void> {
   return new Promise((resolveRaw) => {
     if (!ttsSupported()) return resolveRaw()
     let done = false

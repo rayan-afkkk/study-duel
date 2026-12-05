@@ -8,6 +8,9 @@
     },
     "api/turn.ts": {
       "maxDuration": 15
+    },
+    "api/tts.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

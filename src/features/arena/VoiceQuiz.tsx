@@ -8,7 +8,7 @@ import { useSettings } from '@/lib/settings'
 import { AsyncState } from '@/components/AsyncState'
 import { Button } from '@/components/ui/button'
 import { TeacherAvatar } from '@/components/TeacherAvatar'
-import { listen, speakOnce, sttSupported, ttsSupported } from '@/lib/speech'
+import { listen, speakOnce, stopSpeaking, sttSupported } from '@/lib/speech'
 import { addMistake } from '@/lib/mistakes'
 import { awardXp, recordAttempt } from '@/lib/progress'
 import { sfx } from '@/lib/sfx'
@@ -53,7 +53,7 @@ export function VoiceQuiz({ doc }: { doc: StudyDoc }) {
 
   useEffect(() => () => {
     stopRef.current?.()
-    if (ttsSupported()) speechSynthesis.cancel()
+    stopSpeaking()
   }, [])
 
   const ask = async (list: Mcq[], idx: number) => {

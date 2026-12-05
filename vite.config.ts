@@ -42,6 +42,29 @@ function devApi(): Plugin {
         })
       route('/api/ai', '/api/_lib/runner.ts', 'runAiRequest')
       route('/api/image', '/api/_lib/image.ts', 'runImageRequest')
+      server.middlewares.use('/api/tts', async (req, res) => {
+        try {
+          const mod = await server.ssrLoadModule('/api/_lib/tts.ts')
+          if (req.method === 'GET') {
+            const s = mod.ttsStatus()
+            res.statusCode = s.status
+            res.setHeader('content-type', 'application/json')
+            return res.end(JSON.stringify(s.body))
+          }
+          const r = await mod.runTts(JSON.parse((await readBody(req)) || '{}'))
+          res.statusCode = r.status
+          if (r.audio) {
+            res.setHeader('content-type', 'audio/mpeg')
+            return res.end(Buffer.from(r.audio))
+          }
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify(r.body))
+        } catch (e) {
+          res.statusCode = 500
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: (e as Error).message }))
+        }
+      })
       server.middlewares.use('/api/turn', async (_req, res) => {
         res.setHeader('content-type', 'application/json')
         try {
