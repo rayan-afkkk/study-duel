@@ -25,6 +25,7 @@ export const TASKS = [
   'experiment',
   'visual',
   'chat',
+  'transcribe',
 ] as const
 export type AiTask = (typeof TASKS)[number]
 
@@ -165,6 +166,7 @@ export const ExplainBackSchema = z.object({
 })
 
 export const OcrSchema = z.object({ text: str })
+export const TranscribeSchema = z.object({ text: z.string().default('') })
 
 export const ExperimentSchema = z.object({
   applicable: z.boolean().default(true),
@@ -231,6 +233,7 @@ export const SCHEMAS = {
   doubt: DoubtSchema,
   explainBack: ExplainBackSchema,
   ocr: OcrSchema,
+  transcribe: TranscribeSchema,
   pickSimulation: PickSimulationSchema,
   experiment: ExperimentSchema,
   visual: VisualSchema,
@@ -251,6 +254,7 @@ export type GradeData = z.infer<typeof GradeSchema>
 export type DoubtData = z.infer<typeof DoubtSchema>
 export type ExplainBackData = z.infer<typeof ExplainBackSchema>
 export type OcrData = z.infer<typeof OcrSchema>
+export type TranscribeData = z.infer<typeof TranscribeSchema>
 export type PickSimulationData = z.infer<typeof PickSimulationSchema>
 export type ExperimentData = z.infer<typeof ExperimentSchema>
 export type VisualData = z.infer<typeof VisualSchema>
@@ -270,6 +274,7 @@ export interface TaskDataMap {
   doubt: DoubtData
   explainBack: ExplainBackData
   ocr: OcrData
+  transcribe: TranscribeData
   pickSimulation: PickSimulationData
   experiment: ExperimentData
   visual: VisualData

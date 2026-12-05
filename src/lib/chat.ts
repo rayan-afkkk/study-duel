@@ -1,7 +1,7 @@
 import { relevantPages } from './relevant'
 /** "Ask Ms. Noor" — the in-app AI tutor. Conversations are saved per chapter on this device. */
 import type { ChatData } from '@shared/schemas'
-import { callAi, fixPages } from './aiClient'
+import { callAiStream, fixPages } from './aiClient'
 import { db, getDocContext, type ChatMsg } from './db'
 import { getSettings } from './settings'
 import { uid } from './utils'
@@ -36,7 +36,16 @@ function cleanActions(actions: ChatData['actions'], inChapter: boolean): ChatMsg
 }
 
 /** Ask Ms. Noor. In a chapter she answers from it (with page numbers); elsewhere she's a general tutor + app guide. */
-export async function askNoor(opts: { question: string; history: ChatMsg[]; docId?: string; tab?: string; signal?: AbortSignal; teacher?: { name: string; persona: string } }): Promise<ChatMsg> {
+export async function askNoor(opts: {
+  question: string
+  history: ChatMsg[]
+  docId?: string
+  tab?: string
+  signal?: AbortSignal
+  teacher?: { name: string; persona: string }
+  /** the answer so far, while the AI is still writing it */
+  onText?: (text: string) => void
+}): Promise<ChatMsg> {
   const s = getSettings()
   let context: string | undefined
   let docTitle: string | undefined
@@ -53,7 +62,8 @@ export async function askNoor(opts: { question: string; history: ChatMsg[]; docI
     .filter((m) => !m.error)
     .slice(-8)
     .map((m) => ({ role: m.role, text: m.text.slice(0, 1200) }))
-  const res = await callAi('chat', { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language, teacherName: opts.teacher?.name, persona: opts.teacher?.persona }, { signal: opts.signal })
+  const payload = { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language, teacherName: opts.teacher?.name, persona: opts.teacher?.persona }
+  const res = await callAiStream('chat', payload, (t) => opts.onText?.(t), { signal: opts.signal })
   const d = fixPages(res.data, pageCount)
   return {
     id: uid(),

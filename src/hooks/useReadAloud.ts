@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Language } from '@shared/schemas'
-import { loadVoices, pickVoices, SpeechQueue, langCode, type SpeakItem } from '@/lib/speech'
+import { loadVoices, pickVoiceFor, SpeechQueue, langCode, type SpeakItem } from '@/lib/speech'
 import { getSettings, setSettings } from '@/lib/settings'
 import { getTeacher } from '@/lib/teachers'
 
@@ -26,10 +26,10 @@ export function useReadAloud(sentences: string[], lang: Language) {
   useEffect(() => {
     let cancelled = false
     // the natural cloud voice matches your chosen teacher (female / male)
-    const gender = getTeacher(getSettings().teacher).voice
+    const t = getTeacher(getSettings().teacher)
     const build = (): SpeakItem[] => {
-      const [voice] = pickVoices(lang)
-      return sentences.map((text) => ({ text, voice, lang: langCode(lang), gender }))
+      const voice = pickVoiceFor(lang, t.voice)
+      return sentences.map((text) => ({ text, voice, lang: langCode(lang), gender: t.voice, voiceId: t.voiceId, pitch: t.pitch }))
     }
     // load straight away so Play works at once; swap in the best device voice when the list arrives (if not playing)
     queue.current!.load(build())

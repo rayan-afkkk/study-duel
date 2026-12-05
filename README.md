@@ -68,7 +68,7 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 | `AI_TOTAL_BUDGET_MS` | Time limit for one request across all providers (default 120000; the function may run 300 s, set in `vercel.json`) |
 | `ALLOWED_ORIGINS` | CORS for `/api/ai` (default `*`) |
 | `ELEVENLABS_API_KEY` | Optional **natural voices** (ElevenLabs) for read-aloud, chat, podcast and voice quiz. Without it, or when its quota runs out, the app uses the browser's voice. Free plan: 10,000 credits a month (about 20,000 characters with the default fast model) |
-| `ELEVENLABS_VOICE_F` / `ELEVENLABS_VOICE_M` | Optional voice IDs for the female / male voice (default Sarah / George). Podcast: Ayesha = female, Bilal = male; chat and read-aloud follow the chosen teacher |
+| `ELEVENLABS_VOICE_F` / `ELEVENLABS_VOICE_M` | Optional voice IDs for the female / male voice (default Sarah / George), used by the podcast (Ayesha / Bilal) and as the backup when a teacher's own voice isn't available. Each teacher has their own ElevenLabs voice (`voiceId` in `src/lib/teachers.ts`) |
 | `ELEVENLABS_MODEL` | Optional, default `eleven_flash_v2_5` (fastest, cheapest). Urdu-script text always uses the browser voice |
 
 **Speed:** every task except answer keys and marking (`mcqs`, `grade`, `explainBack`, `guessPaper`, `doubt`) tries the fast *lite* model first, with thinking switched off; the main model stays as the backup. Chat sends only the chapter pages that match the question (about 14,000 characters), not the whole book.
@@ -209,6 +209,8 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 37 | **Calls tab** — Zoom-style call screen: gallery / speaker view, screen-share stage, participants list, in-call chat (the group's chat), emoji reactions, raise hand, call timer, full screen; lobby shows which groups are live, with a camera + mic check | `pages/CallsPage.tsx` |
 | 38 | **Teacher tab** — full-page chat with your teacher, plus a picker of 8 original cartoon teachers with joke qualifications and levels (Rookie → Legend). The chosen teacher's name, face and personality are used in chat everywhere; explanations and quizzes are unchanged | `pages/TeacherPage.tsx`, `lib/teachers.ts`, `components/TeacherFace.tsx` |
 | 39 | **Natural voices** (ElevenLabs) through `/api/tts`: the key stays on the server, the next sentence is fetched while the current one plays, and any failure falls back to the browser voice | `api/tts.ts`, `api/_lib/tts.ts`, `lib/cloudVoice.ts`, `lib/speech.ts` |
+| 40 | **Streaming chat**: `/api/ai-stream` sends the chat answer while Gemini writes it (first words in about a second); falls back to the normal call if streaming fails | `api/ai-stream.ts`, `runAiStream` in `api/_lib/runner.ts`, `callAiStream` in `lib/aiClient.ts` |
+| 41 | **Voice messages**: the mic records a small WAV and the `transcribe` AI task writes it out (English, Urdu, Roman Urdu), then sends it. Works on every browser, iPhone included | `components/MicButton.tsx`, `lib/recorder.ts` |
 
 ## Project structure
 

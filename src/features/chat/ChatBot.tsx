@@ -104,6 +104,8 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
   const [input, setInput] = useState('')
   // which conversation is waiting for an answer (switching chapters mid-answer must not block the other chat)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
+  /** the answer as it streams in */
+  const [streamText, setStreamText] = useState('')
   const pending = pendingKey === key
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -121,12 +123,13 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     }
   }, [key])
 
-  // keep the newest message in view
+  // keep the newest message in view (also while an answer streams in, every ~2 lines)
+  const streamStep = streamText ? Math.floor(streamText.length / 120) : -1
   useEffect(() => {
     if (!open) return
     const el = listRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages.length, pending, open])
+  }, [messages.length, pending, open, streamStep])
 
   useEffect(() => {
     if (!open) return
@@ -160,7 +163,16 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     const ctrl = new AbortController()
     abortRef.current = ctrl
     try {
-      const reply = await askNoor({ question: userMsg.text, history, docId, tab, signal: ctrl.signal, teacher })
+      setStreamText('')
+      const reply = await askNoor({
+        question: userMsg.text,
+        history,
+        docId,
+        tab,
+        signal: ctrl.signal,
+        teacher,
+        onText: (t) => keyRef.current === sendKey && !ctrl.signal.aborted && setStreamText(t),
+      })
       const after = [...next, reply]
       await saveChat(sendKey, after, docId)
       if (keyRef.current === sendKey) setMessages(after)
@@ -170,6 +182,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
       if (keyRef.current === sendKey) setMessages([...next, err])
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null
+      setStreamText('')
       setPendingKey((k) => (k === sendKey ? null : k))
     }
   }
@@ -196,7 +209,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     }
     setSpeakingId(m.id)
     const plain = m.text.replace(/\*\*/g, '').replace(/^\s*[-•*]\s+/gm, '')
-    await speakOnce(plain, s.language, 1, teacher.voice)
+    await speakOnce(plain, s.language, 1, { gender: teacher.voice, voiceId: teacher.voiceId, pitch: teacher.pitch, rate: teacher.rate })
     setSpeakingId((cur) => (cur === m.id ? null : cur))
   }
 
@@ -366,7 +379,17 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
                 ),
               )}
 
-              {pending && (
+              {pending && streamText && (
+                <div className="flex gap-2" data-chat-msg="streaming">
+                  <div className="mt-1 h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary">
+                    <TeacherFace teacher={teacher} speaking size={32} />
+                  </div>
+                  <div className="min-w-0 max-w-[88%] flex-1 rounded-3xl rounded-tl-md bg-secondary px-4 py-3">
+                    <NoorText text={streamText} urdu={urdu} />
+                  </div>
+                </div>
+              )}
+              {pending && !streamText && (
                 <div className="flex items-center gap-2" data-chat-typing>
                   <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary">
                     <TeacherFace teacher={teacher} speaking size={32} />
@@ -389,7 +412,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
                 send(input)
               }}
             >
-              <MicButton lang={s.language} continuous={false} onText={(t) => setInput(t)} className="h-11 w-11 shrink-0" />
+              <MicButton lang={s.language} continuous={false} onText={(t, final) => (final ? void send(t) : setInput(t))} className="h-11 w-11 shrink-0" />
               <textarea
                 ref={inputRef}
                 rows={1}

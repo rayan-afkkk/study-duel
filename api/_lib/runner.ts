@@ -163,10 +163,125 @@ async function callWithFallback(
   throw new Error(invalid ? `AI returned invalid data (${attempts[attempts.length - 1].error.replace(/^invalid data: /, '')})` : 'All AI providers failed')
 }
 
+type Prepared =
+  | { error: { status: number; body: AiResponse } }
+  | {
+      task: AiTask
+      providers: Provider[]
+      build: (p: Provider, repairNote?: string) => ProviderRequest
+      schema: z.ZodTypeAny
+      attempts: Attempt[]
+      started: number
+    }
+
 export async function runAiRequest(body: unknown): Promise<{ status: number; body: AiResponse }> {
+  const prep = prepare(body)
+  if ('error' in prep) return prep.error
+  const { task, providers, build, schema, attempts, started } = prep
+  try {
+    const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
+    return {
+      status: 200,
+      body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started },
+    }
+  } catch (e) {
+    return { status: 502, body: { ok: false, task, error: (e as Error).message, attempts } }
+  }
+}
+
+/** Pull the (partial) value of a JSON string field out of half-written JSON, e.g. the chat "answer" while it streams. */
+export function partialJsonString(raw: string, key: string): string | null {
+  const m = new RegExp(`"${key}"\\s*:\\s*"`).exec(raw)
+  if (!m) return null
+  let out = ''
+  for (let i = m.index + m[0].length; i < raw.length; i++) {
+    const c = raw[i]
+    if (c === '"') return out
+    if (c !== '\\') {
+      out += c
+      continue
+    }
+    const n = raw[i + 1]
+    if (n === undefined) return out // escape cut in half: wait for more
+    // LaTeX written with a single backslash (\frac, \theta): keep it as text. "\n" + a word is a new line, unless
+    // the word is a LaTeX command that starts with n/t/r (\nu, \theta, \times, \rho…)
+    const ahead = raw.slice(i + 1, i + 9)
+    const latex = /^[a-zA-Z]{2}/.test(ahead) && !/^u[0-9a-fA-F]{4}/.test(ahead) && (!/^[ntr]/.test(ahead) || /^(nu|neq|nabla|not|ne\b|theta|times|text|tan|tau|to\b|rho|right|rangle)/.test(ahead))
+    if (latex) {
+      out += '\\'
+      continue
+    }
+    if (n === 'u') {
+      const hex = raw.slice(i + 2, i + 6)
+      if (hex.length < 4) return out
+      out += String.fromCharCode(parseInt(hex, 16))
+      i += 5
+      continue
+    }
+    out += ({ n: '\n', t: '\t', r: '', b: '', f: '', '"': '"', '\\': '\\', '/': '/' } as Record<string, string>)[n] ?? n
+    i++
+  }
+  return out
+}
+
+/**
+ * Same as runAiRequest, but while the first (streaming) model writes, `emit` receives {type:'delta', text} with the
+ * growing text of `field` (e.g. the chat answer), so the student sees words straight away. Ends with
+ * {type:'done', body} (the same envelope as /api/ai), or {type:'reset'} first if a half-shown answer had to be redone.
+ */
+export async function runAiStream(body: unknown, field: string, emit: (ev: Record<string, unknown>) => void): Promise<void> {
+  const prep = prepare(body)
+  if ('error' in prep) return emit({ type: 'done', status: prep.error.status, body: prep.error.body })
+  const { task, providers, build, schema, attempts, started } = prep
+  const first = providers.find((p) => p.stream)
+  let shown = ''
+  if (first?.stream) {
+    for (const key of orderKeys(first.keys).slice(0, 2)) {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs(task))
+      let raw = ''
+      try {
+        console.log(`[ai] ⇢ stream ${first.name}/${first.model} key ${maskKey(key)}`)
+        const text = await first.stream(key, build(first), ctrl.signal, (piece) => {
+          raw += piece
+          const now = partialJsonString(raw, field)
+          if (now && now.length > shown.length && now.startsWith(shown)) {
+            emit({ type: 'delta', text: now.slice(shown.length) })
+            shown = now
+          }
+        })
+        const v = validate(schema, text)
+        if (v.ok) {
+          console.log(`[ai] ✓ stream ${first.name} key ${maskKey(key)} in ${Date.now() - started}ms`)
+          return emit({ type: 'done', status: 200, body: { ok: true, task, provider: first.name, model: first.model, data: v.data, ms: Date.now() - started } })
+        }
+        attempts.push({ provider: first.name, key: maskKey(key), error: `invalid data: ${v.error}`.slice(0, 200) })
+        break
+      } catch (e) {
+        const err = e as Error
+        attempts.push({ provider: first.name, key: maskKey(key), error: (err.name === 'AbortError' ? 'timeout' : err.message).slice(0, 200) })
+        console.warn(`[ai] ✗ stream ${first.name} key ${maskKey(key)} → ${err.message.slice(0, 160)}`)
+        if (e instanceof ProviderError && e.status === 429) cooldown.set(key, Date.now() + COOLDOWN_MS)
+        if (shown || !(e instanceof ProviderError) || !e.retryable) break
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+  }
+  // streaming didn't work out: the normal path (all models, repair retry), and replace anything half-shown
+  if (shown) emit({ type: 'reset' })
+  try {
+    const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
+    emit({ type: 'done', status: 200, body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started } })
+  } catch (e) {
+    emit({ type: 'done', status: 502, body: { ok: false, task, error: (e as Error).message, attempts } })
+  }
+}
+
+function prepare(body: unknown): Prepared {
   const req = body as Partial<AiRequest>
   if (!req || typeof req.task !== 'string' || !(TASKS as readonly string[]).includes(req.task)) {
-    return { status: 400, body: { ok: false, error: `Unknown task. Use one of: ${TASKS.join(', ')}` } }
+    return { error: { status: 400, body: { ok: false, error: `Unknown task. Use one of: ${TASKS.join(', ')}` } } }
   }
   const task = req.task as AiTask
   const payload = (req.payload ?? {}) as AiRequest['payload']
@@ -179,13 +294,15 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
   if (QUICK(task)) providers = [...providers.filter((p) => /lite/i.test(p.model)), ...providers.filter((p) => !/lite/i.test(p.model))]
   if (!providers.length) {
     return {
-      status: 503,
-      body: {
-        ok: false,
-        task,
-        error: spec.vision
-          ? 'No vision-capable AI provider configured (set GEMINI_API_KEYS).'
-          : 'No AI provider configured. Add GEMINI_API_KEYS / GROQ_API_KEYS to your environment.',
+      error: {
+        status: 503,
+        body: {
+          ok: false,
+          task,
+          error: spec.vision
+            ? 'No vision-capable AI provider configured (set GEMINI_API_KEYS).'
+            : 'No AI provider configured. Add GEMINI_API_KEYS / GROQ_API_KEYS to your environment.',
+        },
       },
     }
   }
@@ -195,7 +312,7 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
   try {
     ;({ system, user } = spec.build(payload))
   } catch (e) {
-    return { status: 400, body: { ok: false, task, error: `Bad request for ${task}: ${(e as Error).message}` } }
+    return { error: { status: 400, body: { ok: false, task, error: `Bad request for ${task}: ${(e as Error).message}` } } }
   }
   const context = String(payload.context ?? '').slice(0, MAX_CONTEXT_CHARS)
   const hint = schemaHint(task)
@@ -219,15 +336,7 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
     thinking: CAREFUL.includes(task) ? 'low' : 'off',
   })
 
-  try {
-    const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
-    return {
-      status: 200,
-      body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started },
-    }
-  } catch (e) {
-    return { status: 502, body: { ok: false, task, error: (e as Error).message, attempts } }
-  }
+  return { task, providers, build, schema, attempts, started }
 }
 
 function validate(schema: z.ZodTypeAny, text: string): { ok: true; data: unknown } | { ok: false; error: string } {

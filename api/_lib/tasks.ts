@@ -230,6 +230,17 @@ Compare with the chapter. "score" 0–10, "verdict" one encouraging sentence, "c
       user: 'Extract ALL text from the photo of a book page in reading order. Keep headings on their own lines. Describe any diagrams in one line as [Diagram: ...]. Return {"text": "..."}.',
     }),
   },
+  transcribe: {
+    vision: true,
+    temperature: 0,
+    usesContext: false,
+    build: (p) => ({
+      system: 'You transcribe short voice messages from Pakistani school students.',
+      user: `Transcribe this voice message word for word. The student may speak English, Urdu or a mix (Roman Urdu).
+Write English words in English. Write Urdu words ${p.language === 'ur' ? 'in Urdu script' : 'in Roman Urdu (Latin letters)'}.
+Fix nothing except obvious filler sounds ("umm", "uh"). If there is no clear speech, return an empty text. Return {"text": "..."}.`,
+    }),
+  },
   experiment: {
     temperature: 0.4,
     usesContext: true,

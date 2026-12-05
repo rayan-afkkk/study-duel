@@ -3,6 +3,13 @@
  * server has no key, the quota is used up or the network drops, callers fall back to the browser's own voice.
  */
 export type VoiceGender = 'f' | 'm'
+/** How a teacher sounds: their ElevenLabs voice, plus pitch/speed for the device voice when that is used. */
+export interface VoiceSpec {
+  gender: VoiceGender
+  voiceId?: string
+  pitch?: number
+  rate?: number
+}
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '')
 const MAX_CHARS = 1200
@@ -37,16 +44,16 @@ const cache = new Map<string, Promise<string | null>>()
 let failures = 0
 
 /** Fetch (and remember) the audio for one sentence. Resolves to a blob URL, or null when the cloud voice can't help. */
-export function fetchSpeech(text: string, voice: VoiceGender = 'f'): Promise<string | null> {
+export function fetchSpeech(text: string, voice: VoiceGender = 'f', voiceId?: string): Promise<string | null> {
   const clean = text.trim().slice(0, MAX_CHARS)
   if (!clean || state === 'off') return Promise.resolve(null)
-  const key = `${voice}|${clean}`
+  const key = `${voiceId ?? voice}|${clean}`
   const hit = cache.get(key)
   if (hit) return hit
   const p = fetch(`${API_BASE}/api/tts`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text: clean, voice }),
+    body: JSON.stringify({ text: clean, voice, voiceId }),
   })
     .then(async (r) => {
       if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('audio')) throw new Error(`tts ${r.status}`)
@@ -122,3 +129,6 @@ export function playClip(url: string, rate = 1, onTick?: () => void): Promise<'e
 export function stopCloudAudio() {
   stopCurrent?.()
 }
+
+// find out early (while the page loads) whether natural voices are on, so the first tap doesn't wait for it
+if (typeof window !== 'undefined') setTimeout(() => void cloudVoiceReady(), 1500)

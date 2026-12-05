@@ -3,9 +3,21 @@
  */
 import type { Language } from '@shared/schemas'
 import { mathToSpeech, protectMath } from './math'
-import { cloudVoiceFits, cloudVoiceOn, cloudVoiceReady, fetchSpeech, playClip, stopCloudAudio, unlockCloudAudio, type VoiceGender } from './cloudVoice'
+import { cloudVoiceFits, cloudVoiceOn, cloudVoiceReady, fetchSpeech, playClip, stopCloudAudio, unlockCloudAudio, type VoiceSpec } from './cloudVoice'
 
 export const ttsSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window
+
+/**
+ * Call synchronously inside a tap. Phones (iPhone especially) only let audio and the device voice start from a
+ * tap; once started like this, the later (after-network) playback is allowed too.
+ */
+export function primeSpeech() {
+  unlockCloudAudio()
+  if (!ttsSupported() || speechSynthesis.speaking || speechSynthesis.pending) return
+  const u = new SpeechSynthesisUtterance(' ')
+  u.volume = 0
+  speechSynthesis.speak(u)
+}
 export const sttSupported = () =>
   typeof window !== 'undefined' && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
 
@@ -55,6 +67,12 @@ export function rankedVoices(lang: Language): SpeechSynthesisVoice[] {
     scored.push({ v, score: voiceQuality(v) + (codes.length - idx) * 6 })
   }
   return scored.sort((a, b) => b.score - a.score).map((x) => x.v)
+}
+
+/** The best device voice for a language, matching a teacher's gender when the device has one. */
+export function pickVoiceFor(lang: Language, gender?: 'f' | 'm') {
+  const ranked = rankedVoices(lang)
+  return (gender && ranked.find((v) => voiceGender(v) === gender)) || ranked[0]
 }
 
 /** Pick up to `count` distinct voices for a language (for two podcast hosts). */
@@ -175,7 +193,8 @@ export interface SpeakItem {
   pitch?: number
   lang?: string
   /** which ElevenLabs voice to use when the natural cloud voice is on */
-  gender?: VoiceGender
+  gender?: VoiceSpec['gender']
+  voiceId?: string
 }
 
 export interface PlayerEvents {
@@ -212,9 +231,9 @@ export class SpeechQueue {
 
   play(from = this.index) {
     if (!this.items.length || (!ttsSupported() && !cloudVoiceOn())) return
-    unlockCloudAudio()
     stopCloudAudio()
     if (ttsSupported()) speechSynthesis.cancel()
+    primeSpeech()
     this.index = Math.max(0, Math.min(from, this.items.length - 1))
     this.setState('playing')
     this.speakCurrent()
@@ -275,9 +294,9 @@ export class SpeechQueue {
   private async speakCloud(item: SpeakItem, lang: string, token: number) {
     const live = () => token === this.token && this.state === 'playing'
     if (!(await cloudVoiceReady())) return live() && this.speakDevice(item, lang, token)
-    const url = fetchSpeech(humanize(item.text, lang), item.gender)
+    const url = fetchSpeech(humanize(item.text, lang), item.gender, item.voiceId)
     const nxt = this.items[this.index + 1]
-    if (nxt && cloudVoiceFits(nxt.text, nxt.voice?.lang ?? nxt.lang ?? lang)) void fetchSpeech(humanize(nxt.text, lang), nxt.gender)
+    if (nxt && cloudVoiceFits(nxt.text, nxt.voice?.lang ?? nxt.lang ?? lang)) void fetchSpeech(humanize(nxt.text, lang), nxt.gender, nxt.voiceId)
     const clip = await url
     if (!live()) return
     if (!clip) return this.speakDevice(item, lang, token)
@@ -353,17 +372,18 @@ function chunkForCloud(text: string, max = 900): string[] {
  * Speak a single string and resolve when finished. Uses the natural ElevenLabs voice when it is set up (call it
  * straight from a tap), otherwise the device voice.
  */
-export async function speakOnce(text: string, lang: Language = 'en', rate = 1, gender: VoiceGender = 'f'): Promise<void> {
-  unlockCloudAudio()
+export async function speakOnce(text: string, lang: Language = 'en', rate = 1, voice: VoiceSpec = { gender: 'f' }): Promise<void> {
+  const gender = voice.gender
+  primeSpeech()
   const token = ++onceToken
   const code = langCode(lang)
   if (cloudVoiceFits(text, code) && (await cloudVoiceReady())) {
     const chunks = chunkForCloud(humanize(text, code))
-    const clips = chunks.map((c, i) => (i < 2 ? fetchSpeech(c, gender) : null))
+    const clips = chunks.map((c, i) => (i < 2 ? fetchSpeech(c, gender, voice.voiceId) : null))
     let ok = chunks.length > 0
     for (let i = 0; i < chunks.length && ok; i++) {
-      if (i + 1 < chunks.length && !clips[i + 1]) clips[i + 1] = fetchSpeech(chunks[i + 1], gender)
-      const url = await (clips[i] ?? fetchSpeech(chunks[i], gender))
+      if (i + 1 < chunks.length && !clips[i + 1]) clips[i + 1] = fetchSpeech(chunks[i + 1], gender, voice.voiceId)
+      const url = await (clips[i] ?? fetchSpeech(chunks[i], gender, voice.voiceId))
       if (token !== onceToken) return
       if (!url) {
         ok = i > 0 // part already spoken: don't start over in another voice
@@ -380,11 +400,11 @@ export async function speakOnce(text: string, lang: Language = 'en', rate = 1, g
     if (ok) return
   }
   if (token !== onceToken) return
-  return speakOnceDevice(text, lang, rate)
+  return speakOnceDevice(text, lang, rate, voice)
 }
 
 /** Speak with the device voice and resolve when finished (or after a safety timeout — some phones never fire "end"). */
-function speakOnceDevice(text: string, lang: Language, rate: number): Promise<void> {
+function speakOnceDevice(text: string, lang: Language, rate: number, spec: VoiceSpec): Promise<void> {
   return new Promise((resolveRaw) => {
     if (!ttsSupported()) return resolveRaw()
     let done = false
@@ -397,11 +417,12 @@ function speakOnceDevice(text: string, lang: Language, rate: number): Promise<vo
     // ~13 characters per second at normal speed, plus slack for the voice to start
     const safety = setTimeout(resolve, (text.length / 13 / Math.max(0.5, rate)) * 1000 + 4000)
     speechSynthesis.cancel()
-    const [voice] = pickVoices(lang)
+    const voice = pickVoiceFor(lang, spec.gender)
     const u = new SpeechSynthesisUtterance(humanize(text, voice?.lang ?? langCode(lang)))
     if (voice) u.voice = voice
     u.lang = voice?.lang ?? langCode(lang)
-    u.rate = rate * 0.95
+    u.rate = rate * 0.95 * (spec.rate ?? 1)
+    u.pitch = spec.pitch ?? 1
     u.onend = () => resolve()
     u.onerror = () => resolve()
     speechSynthesis.speak(u)

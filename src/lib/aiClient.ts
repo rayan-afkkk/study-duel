@@ -105,6 +105,76 @@ export async function callAi<T extends AiTask>(
   }
 }
 
+/**
+ * Like callAi, but the answer arrives while the AI is still writing: `onText` gets the growing answer text
+ * (used by the chat). If streaming isn't possible (old browser, network hiccup) it quietly uses callAi.
+ */
+export async function callAiStream<T extends AiTask>(
+  task: T,
+  payload: Record<string, unknown>,
+  onText: (text: string) => void,
+  opts: { signal?: AbortSignal } = {},
+): Promise<AiResponse<TaskDataMap[T]> & { ok: true }> {
+  if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    throw new AiError("You're offline. Connect to the internet to use the AI (your saved chapters still work).", undefined, 0, true)
+  if (typeof ReadableStream === 'undefined' || typeof TextDecoder === 'undefined') return callAi(task, payload, opts)
+  const ctrl = new AbortController()
+  const onAbort = () => ctrl.abort()
+  opts.signal?.addEventListener('abort', onAbort)
+  // give up on the stream if it goes quiet for too long
+  let idle = setTimeout(() => ctrl.abort(), 60_000)
+  const poke = () => {
+    clearTimeout(idle)
+    idle = setTimeout(() => ctrl.abort(), 60_000)
+  }
+  let text = ''
+  try {
+    const res = await fetch(`${API_BASE}/api/ai-stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ task, payload }),
+      signal: ctrl.signal,
+    })
+    if (!res.ok || !res.body) throw new Error(`stream ${res.status}`)
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      poke()
+      buf += decoder.decode(value, { stream: true })
+      let nl: number
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim()
+        buf = buf.slice(nl + 1)
+        if (!line) continue
+        const ev = JSON.parse(line) as { type: string; text?: string; status?: number; body?: AiResponse<TaskDataMap[T]> }
+        if (ev.type === 'delta' && ev.text) onText((text += ev.text))
+        else if (ev.type === 'reset') onText((text = ''))
+        else if (ev.type === 'done' && ev.body) {
+          const body = ev.body
+          if (body.ok) return body
+          const status = ev.status ?? 502
+          const permanent = status === 400 || status === 413 || /No AI provider configured|No vision-capable/i.test(body.error)
+          throw new AiError(friendlyAiError(body.error), body.attempts, status, permanent, body.error)
+        }
+      }
+    }
+    throw new Error('stream ended early')
+  } catch (e) {
+    if (opts.signal?.aborted) throw e
+    if (e instanceof AiError) throw e
+    // streaming failed (not the AI): ask the normal way
+    if (text) onText('')
+    return callAi(task, payload, opts)
+  } finally {
+    clearTimeout(idle)
+    opts.signal?.removeEventListener('abort', onAbort)
+  }
+}
+
 function stableStringify(v: unknown): string {
   if (v === null || typeof v !== 'object') return JSON.stringify(v)
   if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`

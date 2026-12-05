@@ -61,7 +61,10 @@ function TeacherCard({ t, chosen, onChoose }: { t: Teacher; chosen: boolean; onC
         <TeacherFace teacher={t} size={140} className="rounded-none" />
       </div>
       <LevelBadge t={t} className="absolute left-5 top-5" />
-      <p className="mt-3 font-bold leading-tight">{t.name}</p>
+      <p className="mt-3 font-bold leading-tight">
+        {t.name}
+        {t.nick && <span className="ml-1.5 text-xs font-medium text-muted-foreground">“{t.nick}”</span>}
+      </p>
       <p className="text-xs text-muted-foreground">{t.subject}</p>
       <p className="mt-2 flex-1 text-xs leading-relaxed text-foreground/80">
         <GraduationCap className="mr-1 inline h-3.5 w-3.5 text-gold" />
@@ -100,52 +103,36 @@ export default function TeacherPage() {
 
   return (
     <div>
-      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-        {/* your teacher */}
-        <div className="surface h-fit p-4 lg:sticky lg:top-6" data-current-teacher>
-          <div className="flex gap-4 lg:block">
-            <div className="relative flex h-28 w-28 shrink-0 items-end justify-center overflow-hidden rounded-[1.25rem] lg:h-56 lg:w-full" style={{ background: teacher.bg }}>
-              <TeacherFace teacher={teacher} size={220} className="hidden rounded-none lg:block" />
-              <TeacherFace teacher={teacher} size={110} className="rounded-none lg:hidden" />
-            </div>
-            <div className="min-w-0 lg:mt-3">
-              <LevelBadge t={teacher} />
-              <h1 className="mt-2 text-3xl leading-none lg:text-4xl">{teacher.name}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{teacher.subject}</p>
-            </div>
-          </div>
-          <p className="mt-3 text-sm leading-relaxed text-foreground/85">
-            <GraduationCap className="mr-1 inline h-4 w-4 text-gold" />
-            {teacher.qual}
-          </p>
-          <div className="mt-3">
-            <Stats t={teacher} />
-          </div>
-          <div className="mt-4">
-            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Helping with</p>
-            <Select value={chapter} onValueChange={setChapter}>
-              <SelectTrigger aria-label="Chapter to talk about">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="general">Any subject (general chat)</SelectItem>
-                {(docs ?? []).map((d) => (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button variant="secondary" size="sm" className="mt-3 w-full" onClick={() => document.getElementById('choose-teacher')?.scrollIntoView({ behavior: 'smooth' })}>
-            <Repeat2 /> Change teacher
+      {/* slim bar: who you're talking to, which chapter, change teacher */}
+      <div className="surface mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5" data-current-teacher>
+        <p className="min-w-0 text-sm text-muted-foreground">
+          Your teacher: <b className="text-foreground">{teacher.name}</b>
+          {teacher.nick && <span className="ml-1.5 text-xs text-muted-foreground">“{teacher.nick}”</span>}
+          <LevelBadge t={teacher} className="ml-2 align-middle text-[10px]" />
+        </p>
+        <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
+          <Select value={chapter} onValueChange={setChapter}>
+            <SelectTrigger aria-label="Chapter to talk about" className="h-9 min-w-0 flex-1 sm:w-60 sm:flex-none">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="general">Any subject (general chat)</SelectItem>
+              {(docs ?? []).map((d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="secondary" size="sm" className="shrink-0" onClick={() => document.getElementById('choose-teacher')?.scrollIntoView({ behavior: 'smooth' })}>
+            <Repeat2 /> Change
           </Button>
         </div>
+      </div>
 
-        {/* full chat */}
-        <div className="h-[calc(100dvh-210px)] min-h-[520px] lg:h-[calc(100dvh-80px)]" key={`${teacher.id}-${chapter}`}>
-          <ChatBot page chapterId={chapter === 'general' ? undefined : chapter} />
-        </div>
+      {/* full chat */}
+      <div className="h-[calc(100dvh-260px)] min-h-[480px] lg:h-[calc(100dvh-150px)]" key={`${teacher.id}-${chapter}`}>
+        <ChatBot page chapterId={chapter === 'general' ? undefined : chapter} />
       </div>
 
       {/* picker */}

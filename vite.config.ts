@@ -42,6 +42,19 @@ function devApi(): Plugin {
         })
       route('/api/ai', '/api/_lib/runner.ts', 'runAiRequest')
       route('/api/image', '/api/_lib/image.ts', 'runImageRequest')
+      server.middlewares.use('/api/ai-stream', async (req, res) => {
+        try {
+          const body = JSON.parse((await readBody(req)) || '{}')
+          const mod = await server.ssrLoadModule('/api/_lib/runner.ts')
+          res.statusCode = 200
+          res.setHeader('content-type', 'application/x-ndjson; charset=utf-8')
+          await mod.runAiStream(body, 'answer', (ev: unknown) => res.write(JSON.stringify(ev) + '\n'))
+          res.end()
+        } catch (e) {
+          res.statusCode = 500
+          res.end(JSON.stringify({ type: 'done', status: 500, body: { ok: false, error: (e as Error).message } }) + '\n')
+        }
+      })
       server.middlewares.use('/api/tts', async (req, res) => {
         try {
           const mod = await server.ssrLoadModule('/api/_lib/tts.ts')

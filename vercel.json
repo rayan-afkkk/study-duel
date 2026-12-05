@@ -9,6 +9,9 @@
     "api/turn.ts": {
       "maxDuration": 15
     },
+    "api/ai-stream.ts": {
+      "maxDuration": 120
+    },
     "api/tts.ts": {
       "maxDuration": 30
     }

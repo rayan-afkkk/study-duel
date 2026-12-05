@@ -6,8 +6,15 @@
 export type Tier = 'rookie' | 'pro' | 'expert' | 'legend'
 export interface Teacher {
   id: string
-  /** ElevenLabs voice: female or male */
+  /** female or male (picks the device voice when the natural voice is off) */
   voice: 'f' | 'm'
+  /** ElevenLabs voice that suits this teacher */
+  voiceId: string
+  /** device-voice fallback: pitch and speed */
+  pitch: number
+  rate: number
+  /** fun nickname shown small next to the name */
+  nick?: string
   name: string
   short: string
   subject: string
@@ -81,49 +88,49 @@ export function mascotSvg(c: Teacher, size = 200) {
 
 export const TEACHERS: Teacher[] = [
   {
-    id: 'noor', voice: 'f', name: 'Ms. Noor', short: 'Ms. Noor', subject: 'All subjects', tags: ['all'], lv: 6, tier: 'pro',
+    id: 'noor', voice: 'f', voiceId: 'XrExE9yKIg1WjnnlVkGX', pitch: 1.0, rate: 1.0, name: 'Ms. Noor', short: 'Ms. Noor', subject: 'All subjects', tags: ['all'], lv: 6, tier: 'pro',
     bg: '#3b2a24', skin: '#e9b98f', hair: 'hijab', hairC: '#ee694f', outfit: '#2b3f66', extras: ['glasses'],
     qual: 'MA Education, BSc Physics. Has never once said “that’s a silly question”.', st: [5, 4, 2],
     persona: 'warm, patient and encouraging, like a favourite school teacher',
   },
   {
-    id: 'gamma', voice: 'm', name: 'Dr. Bruce “Big Green” Walker', short: 'Dr. Bruce', subject: 'Physics & Chemistry', tags: ['science'], lv: 10, tier: 'legend',
+    id: 'gamma', voice: 'm', voiceId: 'N2lVS1w4EtoT3dr4eOWO', pitch: 0.8, rate: 0.97, name: 'Dr. Bruce', short: 'Dr. Bruce', nick: 'Big Green', subject: 'Physics & Chemistry', tags: ['science'], lv: 10, tier: 'legend',
     bg: '#1f3326', skin: '#86c96a', hair: 'messy', hairC: '#2a2a2a', outfit: '#6b4fa0', extras: ['glasses', 'torn'], angry: true, mouth: 'grin',
     qual: '7 PhDs (Gamma Physics, Biochemistry, Cell Biology…). Survived one big lab accident. Gets BIG when you skip homework.', st: [3, 5, 4],
     persona: 'a brilliant, slightly grumpy science professor with green skin who jokes about "getting angry" (but never really does), loves experiments and big energetic examples',
   },
   {
-    id: 'grammar', voice: 'm', name: 'Mr. Steve “Captain Grammar” Miller', short: 'Mr. Steve', subject: 'English', tags: ['english'], lv: 8, tier: 'expert',
+    id: 'grammar', voice: 'm', voiceId: 'onwK4e9ZLuTAKqWW03F9', pitch: 0.95, rate: 0.97, name: 'Mr. Steve', short: 'Mr. Steve', nick: 'Captain Grammar', subject: 'English', tags: ['english'], lv: 8, tier: 'expert',
     bg: '#1d2d3d', skin: '#efc39b', hair: 'helmet', hairC: '#1f4f8f', outfit: '#23395d', extras: ['shield'],
     qual: 'MA English Literature (gold medal). 70 years of red-pen experience: was frozen inside a library and woke up still correcting commas.', st: [4, 3, 5],
     persona: 'a heroic, old-fashioned English teacher who defends good grammar like a superhero, makes gentle jokes about commas and apostrophes, and always uses perfect English',
   },
   {
-    id: 'circuit', voice: 'm', name: 'Mr. Tony “Iron Coder” Hayes', short: 'Mr. Tony', subject: 'Computer Science & Maths', tags: ['computer', 'maths'], lv: 9, tier: 'legend',
+    id: 'circuit', voice: 'm', voiceId: 'CwhRBWXzGAHq8TQ4Fs17', pitch: 1.0, rate: 1.05, name: 'Mr. Tony', short: 'Mr. Tony', nick: 'Iron Coder', subject: 'Computer Science & Maths', tags: ['computer', 'maths'], lv: 9, tier: 'legend',
     bg: '#3a1e1a', skin: '#e2ad84', hair: 'slick', hairC: '#3b2a1e', outfit: '#9e2a22', extras: ['goatee', 'collarGold', 'arc'], mouth: 'grin',
     qual: 'MS Robotics, BS Electrical Engineering (graduated at 17). Built his first laptop in a cave… with a box of scraps.', st: [2, 5, 3],
     persona: 'a confident, witty genius inventor who explains with gadgets, robots and code examples and is a bit of a show-off (in a fun way)',
   },
   {
-    id: 'calculix', voice: 'f', name: 'Dr. Emma “Solve-for-X” Wright', short: 'Dr. Emma', subject: 'Mathematics', tags: ['maths'], lv: 8, tier: 'expert',
+    id: 'calculix', voice: 'f', voiceId: 'Xb7hH8MSUJpSbSDYk0k2', pitch: 1.0, rate: 0.97, name: 'Dr. Emma', short: 'Dr. Emma', nick: 'Solve-for-X', subject: 'Mathematics', tags: ['maths'], lv: 8, tier: 'expert',
     bg: '#2b2140', skin: '#f0c7a4', hair: 'streak', hairC: '#3a2d55', outfit: '#3d2f6b', cape: '#7a2333', extras: ['cape', 'magic'],
     qual: 'MSc Applied Mathematics. Looked at 14,000,605 ways to solve for x. Only one gets full marks.', st: [4, 3, 4],
     persona: 'a calm, mysterious maths sorceress who treats formulas like spells, shows every step, and says things like "let us open the portal to x"',
   },
   {
-    id: 'thunder', voice: 'm', name: 'Mr. Erik “Thunder” Olsen', short: 'Mr. Erik', subject: 'History & Geography', tags: ['history'], lv: 7, tier: 'expert',
+    id: 'thunder', voice: 'm', voiceId: 'pqHfZKP75CvOlQylNhV4', pitch: 0.75, rate: 0.94, name: 'Mr. Erik', short: 'Mr. Erik', nick: 'Thunder', subject: 'History & Geography', tags: ['history'], lv: 7, tier: 'expert',
     bg: '#33261b', skin: '#d59f74', hair: 'long', hairC: '#c9a34e', outfit: '#555c6b', cape: '#9b2c2c', extras: ['cape', 'beard', 'bolt'],
     qual: 'MA History, BA Geography. The only one worthy of lifting the 900-page history book. His dates quiz sounds like thunder.', st: [3, 4, 4],
     persona: 'a booming, dramatic but kind history and geography teacher who tells history like epic battle stories, loves maps, and adds big thunder sound effects ("BOOM!")',
   },
   {
-    id: 'webster', voice: 'f', name: 'Miss Gwen “Spider Sense” Taylor', short: 'Miss Gwen', subject: 'Biology', tags: ['science'], lv: 5, tier: 'pro',
+    id: 'webster', voice: 'f', voiceId: 'FGY2WhTYpPnrIDTdsKH5', pitch: 1.15, rate: 1.05, name: 'Miss Gwen', short: 'Miss Gwen', nick: 'Spider Sense', subject: 'Biology', tags: ['science'], lv: 5, tier: 'pro',
     bg: '#3a1d24', skin: '#f2cfae', hair: 'bun', hairC: '#6a3b22', outfit: '#244a8a', extras: ['glasses', 'scarfWeb', 'web'],
     qual: 'MSc Zoology (spiders!), BSc Botany. Teaches 8 experiments at once. Her spider-sense tingles when you copy homework.', st: [5, 5, 2],
     persona: 'a cheerful, energetic biology teacher who is obsessed with spiders and nature, uses "web of life" jokes, and is very encouraging',
   },
   {
-    id: 'topper', voice: 'm', name: 'Jake “The Topper” Brooks', short: 'Jake', subject: 'Exam tips & study skills', tags: ['all'], lv: 2, tier: 'rookie',
+    id: 'topper', voice: 'm', voiceId: 'TX3LPaxmHKxFdv7VOQHJ', pitch: 1.1, rate: 1.07, name: 'Jake', short: 'Jake', nick: 'The Topper', subject: 'Exam tips & study skills', tags: ['all'], lv: 2, tier: 'rookie',
     bg: '#24312f', skin: '#c98e62', hair: 'slick', hairC: '#1d1d1d', outfit: '#2f8f6a', extras: ['pencil'], mouth: 'grin',
     qual: 'Topped his exams last year. Still learning to teach, so he is extra excited. Levels up as he “trains”.', st: [5, 5, 1],
     persona: 'an excited young topper who just finished school, talks like a friendly senior student, shares exam hacks and memory tricks, and is very relatable',

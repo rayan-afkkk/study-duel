@@ -22,6 +22,8 @@ export interface Provider {
   /** Max characters of document context this provider should receive. */
   contextBudget: number
   call(key: string, req: ProviderRequest, signal: AbortSignal): Promise<string>
+  /** Optional: same as call(), but hands over the text piece by piece as the model writes it. */
+  stream?(key: string, req: ProviderRequest, signal: AbortSignal, onText: (piece: string) => void): Promise<string>
 }
 
 export class ProviderError extends Error {
@@ -130,6 +132,57 @@ function gemini(model: string): Provider {
         throw new ProviderError(`Gemini returned no text (${reason})`, 502, true)
       }
       return text
+    },
+    async stream(key, req, signal, onText) {
+      const parts: unknown[] = [{ text: req.user }]
+      for (const img of req.images ?? []) parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } })
+      const tc = req.thinking ? thinkingConfig(model, req.thinking) : undefined
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: req.system }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: req.temperature,
+            ...(req.json ? { responseMimeType: 'application/json' } : {}),
+            ...(tc ? { thinkingConfig: tc } : {}),
+          },
+        }),
+        signal,
+      })
+      if (!res.ok || !res.body) {
+        const body = await res.text().catch(() => '')
+        if (tc && res.status === 400 && /think/i.test(body)) noThinkingConfig.add(model)
+        throw classify(res.status, body)
+      }
+      let full = ''
+      let buf = ''
+      const decoder = new TextDecoder()
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        let nl: number
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim()
+          buf = buf.slice(nl + 1)
+          if (!line.startsWith('data:')) continue
+          try {
+            const ev = JSON.parse(line.slice(5))
+            const piece: string = ev?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
+            if (piece) {
+              full += piece
+              onText(piece)
+            }
+          } catch {
+            /* keep-alive or partial line */
+          }
+        }
+      }
+      if (!full) throw new ProviderError('Gemini returned no text (stream)', 502, true)
+      return full
     },
   }
 }
