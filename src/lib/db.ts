@@ -111,6 +111,8 @@ export interface ChatMsg {
   pages?: number[]
   suggestions?: string[]
   actions?: { type: 'tab' | 'page'; target: string; label: string }[]
+  /** the teacher drew a picture: what to draw (the image itself is saved in the images table) */
+  image?: string
   error?: boolean
   at: number
 }

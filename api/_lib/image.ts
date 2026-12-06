@@ -1,7 +1,9 @@
 /**
- * Image generation for the "Picture it" storyboards. Fallback chain:
- *   1. Cloudflare Workers AI (FLUX / SDXL) — every account/token, every model
- *   2. Gemini image models ("Nano Banana") on the same GEMINI_API_KEYS as the text tasks
+ * Image generation for the "Picture it" storyboards and the chat teacher's drawings. Fallback chain (change the
+ * order with IMAGE_PROVIDER_ORDER, e.g. "cloudflare,gemini"):
+ *   1. Gemini image models ("Nano Banana") on the same GEMINI_API_KEYS as the text tasks — sharp, labelled
+ *      diagrams; needs a paid (billing-enabled) key, free keys are skipped quickly
+ *   2. Cloudflare Workers AI (FLUX / SDXL) — every account/token, every model
  * When an account/key hits its limit it rests and the next one is tried. If nothing works the browser
  * falls back to a free keyless image service, so this endpoint failing is OK.
  */
@@ -135,10 +137,13 @@ function gemini(model: string, creds: Cred[]): Engine {
 export function imageEngines(): Engine[] {
   const cf = cloudflareCreds()
   const gm = geminiCreds()
-  return [
-    ...list('CLOUDFLARE_IMAGE_MODELS', CLOUDFLARE_DEFAULT_MODELS).map((m) => cloudflare(m, cf)),
-    ...list('GEMINI_IMAGE_MODELS', GEMINI_DEFAULT_MODELS).map((m) => gemini(m, gm)),
-  ].filter((e) => e.creds.length > 0)
+  const byProvider = {
+    gemini: list('GEMINI_IMAGE_MODELS', GEMINI_DEFAULT_MODELS).map((m) => gemini(m, gm)),
+    cloudflare: list('CLOUDFLARE_IMAGE_MODELS', CLOUDFLARE_DEFAULT_MODELS).map((m) => cloudflare(m, cf)),
+  }
+  const order = list('IMAGE_PROVIDER_ORDER', ['gemini', 'cloudflare']).filter((p): p is keyof typeof byProvider => p in byProvider)
+  for (const p of Object.keys(byProvider) as (keyof typeof byProvider)[]) if (!order.includes(p)) order.push(p)
+  return order.flatMap((p) => byProvider[p]).filter((e) => e.creds.length > 0)
 }
 
 // ---------------------------------------------------------------- runner
@@ -194,9 +199,13 @@ export async function runImageRequest(body: unknown): Promise<{ status: number; 
       if (r.kind === 'limit') resting.set(limitKey, Date.now() + LIMIT_REST_MS)
       else if (r.kind === 'auth') resting.set(cred.id, Date.now() + AUTH_REST_MS)
       else if (r.kind === 'model') break // overloaded/timeout: other credentials won't help this model
-      else if (r.kind === 'unavailable' && ++unavailable >= Math.min(2, e.creds.length)) {
-        resting.set(name, Date.now() + UNAVAILABLE_REST_MS)
-        break
+      else if (r.kind === 'unavailable') {
+        // "limit: 0" = this KEY has no access (a free key); the model is gone only when it says not found
+        if (!/404|not found|not supported/i.test(r.error)) resting.set(limitKey, Date.now() + UNAVAILABLE_REST_MS)
+        else if (++unavailable >= Math.min(2, e.creds.length)) {
+          resting.set(name, Date.now() + UNAVAILABLE_REST_MS)
+          break
+        }
       }
     }
   }

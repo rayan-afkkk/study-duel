@@ -216,6 +216,8 @@ export const ChatSchema = z.object({
   suggestions: z.array(z.string()).default([]),
   /** optional buttons: open a chapter tool ("tab") or an app page ("page") */
   actions: z.array(z.object({ type: z.string(), target: z.string(), label: z.string() })).default([]),
+  /** when a picture helps: an English description of ONE diagram/illustration to draw, else null */
+  image: z.string().nullish(),
 })
 
 export const PickSimulationSchema = z.object({ simulationId: str, reason: z.string().default('') })

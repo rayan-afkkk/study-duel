@@ -72,6 +72,7 @@ export async function askNoor(opts: {
     pages: context ? d.pages : [],
     suggestions: (d.suggestions ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 3),
     actions: cleanActions(d.actions, Boolean(context)),
+    image: d.image?.trim().slice(0, 700) || undefined,
     at: Date.now(),
   }
 }

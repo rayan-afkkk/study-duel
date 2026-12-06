@@ -9,6 +9,7 @@ import { useSettings } from '@/lib/settings'
 import { speakOnce, stopSpeaking, ttsSupported } from '@/lib/speech'
 import { cloudVoiceOn } from '@/lib/cloudVoice'
 import { TeacherFace } from '@/components/TeacherFace'
+import { ChatPicture } from './ChatPicture'
 import { getTeacher } from '@/lib/teachers'
 import { MicButton } from '@/components/MicButton'
 import { PageBadge } from '@/components/DocViewer'
@@ -332,6 +333,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
                     <div className="min-w-0 max-w-[88%] flex-1">
                       <div className={cn('rounded-3xl rounded-tl-md px-4 py-3', m.error ? 'border border-coral/40 bg-coral-soft/50' : 'bg-secondary')}>
                         {m.error ? <p className="text-sm">{m.text}</p> : <NoorText text={m.text} urdu={urdu} />}
+                        {!m.error && m.image && <ChatPicture prompt={m.image} />}
                         {!!m.pages?.length && docId && (
                           <div className="mt-2.5 flex flex-wrap gap-1.5">
                             {m.pages.map((p) => (
