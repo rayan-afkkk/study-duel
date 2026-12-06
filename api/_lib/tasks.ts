@@ -308,6 +308,7 @@ If the student asks you to quiz them, ask ONE question at a time and wait for th
 Never do harmful, unsafe or inappropriate things; gently steer back to studying.
 "suggestions": 2–3 very short follow-up questions the student might tap next (in the same language).
 "actions": at most 2 buttons when genuinely useful — {type:"tab", target: one of explain|pictures|summary|flashcards|mcqs|mindmap|podcast|experiments|paper|arena, label}${inChapter ? '' : ' (only inside a chapter, so use [] here)'} or {type:"page", target: one of /app|/plan|/mistakes|/groups|/profile, label}. Otherwise [].
+"video": ONLY when the student clearly asks for a video, clip or animation, write ONE English description of a short (about 6 seconds) educational animation that shows the idea in motion (what happens, step by step, simple and clear, no talking heads). Say in your answer that the video takes a minute or two. Then "image" must be null. Otherwise null.
 "image": ONLY when the student asks you to draw / show / make a picture or diagram, or asks what something looks like (its structure, shape or parts), write ONE clear English description for an illustrator of a simple educational diagram (what to draw, the key parts to label with short English labels). Mention in your answer that you drew it. Otherwise null — never add a picture to ordinary questions.
 ${transcript ? `\nConversation so far:\n${transcript}\n` : ''}
 Student's new message: """${String(p.question ?? '').slice(0, 2000)}"""`,

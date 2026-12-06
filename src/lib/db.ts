@@ -103,6 +103,17 @@ export interface StoredImage {
   createdAt: number
 }
 
+/** A short video the teacher made (Gemini Omni). While it's being made only the job id is stored. */
+export interface StoredVideo {
+  key: string
+  prompt: string
+  job?: string
+  blob?: Blob
+  status: 'making' | 'done' | 'failed'
+  error?: string
+  createdAt: number
+}
+
 /** One message in an "Ask Ms. Noor" conversation. */
 export interface ChatMsg {
   id: string
@@ -113,6 +124,8 @@ export interface ChatMsg {
   actions?: { type: 'tab' | 'page'; target: string; label: string }[]
   /** the teacher drew a picture: what to draw (the image itself is saved in the images table) */
   image?: string
+  /** the teacher made a short video: what it shows (the video is saved in the videos table) */
+  video?: string
   error?: boolean
   at: number
 }
@@ -142,6 +155,7 @@ export const db = new Dexie('studyduel') as Dexie & {
   meta: EntityTable<Meta, 'key'>
   images: EntityTable<StoredImage, 'key'>
   chats: EntityTable<ChatThread, 'key'>
+  videos: EntityTable<StoredVideo, 'key'>
 }
 
 db.version(1).stores({
@@ -157,6 +171,7 @@ db.version(1).stores({
 })
 db.version(2).stores({ images: 'key, docId' })
 db.version(3).stores({ chats: 'key, docId' })
+db.version(4).stores({ videos: 'key' })
 
 export async function getMeta<T>(key: string, fallback: T): Promise<T> {
   const row = await db.meta.get(key)

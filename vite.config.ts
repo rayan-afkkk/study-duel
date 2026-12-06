@@ -55,6 +55,27 @@ function devApi(): Plugin {
           res.end(JSON.stringify({ type: 'done', status: 500, body: { ok: false, error: (e as Error).message } }) + '\n')
         }
       })
+      server.middlewares.use('/api/video', async (req, res) => {
+        try {
+          const mod = await server.ssrLoadModule('/api/_lib/video.ts')
+          const q = new URL(req.url ?? '', 'http://x').searchParams
+          let r: { status: number; body?: unknown; bytes?: Buffer; mimeType?: string }
+          if (req.method === 'POST') r = await mod.startVideo(JSON.parse((await readBody(req)) || '{}'))
+          else if (q.has('part')) r = await mod.videoPart(q.get('job'), q.get('part'))
+          else r = await mod.videoStatus(q.get('job'))
+          res.statusCode = r.status
+          if (r.bytes) {
+            res.setHeader('content-type', r.mimeType ?? 'video/mp4')
+            return res.end(r.bytes)
+          }
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify(r.body))
+        } catch (e) {
+          res.statusCode = 500
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify({ ok: false, error: (e as Error).message }))
+        }
+      })
       server.middlewares.use('/api/tts', async (req, res) => {
         try {
           const mod = await server.ssrLoadModule('/api/_lib/tts.ts')

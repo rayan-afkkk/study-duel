@@ -14,7 +14,11 @@ const BUDGET_MS = 90_000
 const ATTEMPT_MS = 40_000
 const MAX_PROMPT = 2000
 
-const GEMINI_DEFAULT_MODELS = ['gemini-2.5-flash-image', 'gemini-3-pro-image-preview', 'gemini-2.0-flash-preview-image-generation']
+/**
+ * Newest + cheapest first (about $0.034 per picture), then Nano Banana 2, then the legacy model (being shut down).
+ * The expensive Pro model ($0.134) is left out; add it with GEMINI_IMAGE_MODELS if wanted.
+ */
+const GEMINI_DEFAULT_MODELS = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image']
 const CLOUDFLARE_DEFAULT_MODELS = ['@cf/black-forest-labs/flux-1-schnell', '@cf/bytedance/stable-diffusion-xl-lightning']
 
 type Cred = { id: string; label: string; key: string; account?: string }

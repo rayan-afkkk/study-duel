@@ -56,8 +56,10 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 | `GEMINI_API_KEYS` | Primary provider. Comma-separated keys from <https://aistudio.google.com/apikey>. Also used for **vision** (book-page OCR and handwriting grading). |
 | `GEMINI_MODELS` | Optional model fallback list, default `gemini-flash-latest,gemini-flash-lite-latest,gemini-3.5-flash` (the `-latest` aliases never retire) |
 | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKENS` | **Pictures** tab, second choice (after Gemini). Cloudflare Workers AI (FLUX.1 schnell, then SDXL Lightning), free 10,000 neurons/day per account. Create a token with the *Workers AI* permission. More accounts: `CLOUDFLARE_ACCOUNTS=acct:token,acct:token`. Optional `CLOUDFLARE_IMAGE_MODELS`. |
-| `GEMINI_IMAGE_MODELS` | **Pictures** tab and the chat teacher's drawings, **first choice**. Uses `GEMINI_API_KEYS` (needs a billing-enabled key; free keys are skipped automatically); default `gemini-2.5-flash-image,gemini-3-pro-image-preview,gemini-2.0-flash-preview-image-generation`. Then Cloudflare, and if nothing on the server works the browser falls back to the free, keyless [Pollinations](https://pollinations.ai) API. |
+| `GEMINI_IMAGE_MODELS` | **Pictures** tab and the chat teacher's drawings, **first choice**. Uses `GEMINI_API_KEYS` (needs a billing-enabled key; free keys are skipped automatically); default `gemini-nano-banana-2.1,gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-2.5-flash-image` (about $0.034 a picture; a model that doesn't exist on your key is skipped). Then Cloudflare, and if nothing on the server works the browser falls back to the free, keyless [Pollinations](https://pollinations.ai) API. |
 | `IMAGE_PROVIDER_ORDER` | Optional, default `gemini,cloudflare`. Use `cloudflare,gemini` to try Cloudflare's free quota first |
+| `GEMINI_VIDEO_MODELS` | Teacher videos (Gemini Omni, needs a billing-enabled `GEMINI_API_KEYS` key). Default `gemini-omni-1.2-flash,gemini-omni-1.1-flash` |
+| `VIDEO_SECONDS` / `VIDEO_RESOLUTION` | Optional, default `6` seconds (3–10) and `720p` (`360p`, `720p`, `1080p`). Longer / sharper videos cost more |
 | `GROQ_API_KEYS` | Secondary provider. Comma-separated keys from <https://console.groq.com/keys> |
 | `GROQ_MODELS` | Optional, default `openai/gpt-oss-120b,llama-3.3-70b-versatile` |
 | `EXTRA_PROVIDER_BASE_URL` | Optional third provider: any OpenAI-compatible API (freellmapi, OpenRouter, Together…), e.g. `https://openrouter.ai/api/v1` |
@@ -213,6 +215,7 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 40 | **Streaming chat**: `/api/ai-stream` sends the chat answer while Gemini writes it (first words in about a second); falls back to the normal call if streaming fails | `api/ai-stream.ts`, `runAiStream` in `api/_lib/runner.ts`, `callAiStream` in `lib/aiClient.ts` |
 | 41 | **Voice messages**: the mic records a small WAV and the `transcribe` AI task writes it out (English, Urdu, Roman Urdu), then sends it. Works on every browser, iPhone included | `components/MicButton.tsx`, `lib/recorder.ts` |
 | 42 | **Teacher drawings in chat**: ask "draw…" / "show me a diagram…" and the teacher answers with a labelled picture (Gemini image model), saved on the device | `features/chat/ChatPicture.tsx`, `image` field of the `chat` task |
+| 43 | **Teacher videos in chat**: ask for a "video" / "animation" and the teacher makes a short clip with Gemini Omni (`/api/video`: start → check every 8 s → download in pieces). The job is saved on the device, so closing the chat or reloading doesn't lose it; finished videos are saved too | `api/video.ts`, `api/_lib/video.ts`, `lib/videos.ts`, `features/chat/ChatVideo.tsx` |
 
 ## Project structure
 

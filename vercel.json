@@ -12,6 +12,9 @@
     "api/ai-stream.ts": {
       "maxDuration": 120
     },
+    "api/video.ts": {
+      "maxDuration": 60
+    },
     "api/tts.ts": {
       "maxDuration": 30
     }

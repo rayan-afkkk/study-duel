@@ -218,6 +218,8 @@ export const ChatSchema = z.object({
   actions: z.array(z.object({ type: z.string(), target: z.string(), label: z.string() })).default([]),
   /** when a picture helps: an English description of ONE diagram/illustration to draw, else null */
   image: z.string().nullish(),
+  /** only when the student asks for a video/animation: what the short clip should show, else null */
+  video: z.string().nullish(),
 })
 
 export const PickSimulationSchema = z.object({ simulationId: str, reason: z.string().default('') })
