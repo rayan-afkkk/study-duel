@@ -64,6 +64,8 @@ export function mascotSvg(c: Teacher, size = 200) {
     bolt: `<path d="M64 70h72" stroke="#c9302c" stroke-width="7" stroke-linecap="round"/><path d="M104 60l-8 12h8l-6 12 14-16h-8l6-8z" fill="#ffd23f"/>`,
     web: `<g stroke="#c9302c" stroke-width="2" fill="none" opacity=".9"><path d="M60 170q40 18 80 0"/><path d="M70 182q30 12 60 0"/><path d="M100 162v38M78 166l-10 30M122 166l10 30"/></g>`,
     scarfWeb: `<path d="M64 156c20 12 52 12 72 0l4 12c-24 14-56 14-80 0z" fill="#c9302c"/>`,
+    goggles: `<rect x="62" y="58" width="76" height="9" rx="4.5" fill="#2b2b2b"/><circle cx="84" cy="62" r="10" fill="#9ad7ff" stroke="#2b2b2b" stroke-width="4"/><circle cx="116" cy="62" r="10" fill="#9ad7ff" stroke="#2b2b2b" stroke-width="4"/><path d="M79 58l4 4M111 58l4 4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
+    webLines: `<g stroke="#1b2a52" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M100 160v40M100 174l-34-8M100 174l34-8M100 190l-44-6M100 190l44-6"/><path d="M84 168q16 9 32 0M72 182q28 12 56 0"/></g><path d="M92 170l8-6 8 6-8 10z" fill="#1b2a52"/>`,
     pencil: `<g transform="rotate(-30 150 150)"><rect x="140" y="120" width="12" height="48" rx="2" fill="#ffd23f"/><path d="M140 168l6 12 6-12z" fill="#e9c8a0"/></g>`,
   } as Record<string, string>)[e] || '')).join('')
   const brows = c.angry ? `<path d="M74 84l18 6M126 84l-18 6" stroke="#222" stroke-width="4" stroke-linecap="round"/>` : `<path d="M74 84q10-6 20 0M106 84q10-6 20 0" stroke="${c.hairC}" stroke-width="4" fill="none" stroke-linecap="round"/>`
@@ -128,6 +130,12 @@ export const TEACHERS: Teacher[] = [
     bg: '#3a1d24', skin: '#f2cfae', hair: 'bun', hairC: '#6a3b22', outfit: '#244a8a', extras: ['glasses', 'scarfWeb', 'web'],
     qual: 'MSc Zoology (spiders!), BSc Botany. Teaches 8 experiments at once. Her spider-sense tingles when you copy homework.', st: [5, 5, 2],
     persona: 'a cheerful, energetic biology teacher who is obsessed with spiders and nature, uses "web of life" jokes, and is very encouraging',
+  },
+  {
+    id: 'swing', voice: 'm', voiceId: 'bIHbv24MWmeRgasZH58o', pitch: 1.08, rate: 1.06, name: 'Mr. Sam', short: 'Mr. Sam', nick: 'Web Slinger', subject: 'Physics: forces & motion', tags: ['science'], lv: 6, tier: 'pro',
+    bg: '#16233d', skin: '#e8b48c', hair: 'messy', hairC: '#5a3520', outfit: '#b3261e', extras: ['goggles', 'webLines'], mouth: 'grin',
+    qual: 'BSc Physics, part-time photographer. Works out the tension in every web before he swings. Only late to class when the city needs him.', st: [4, 5, 2],
+    persona: 'a quick-witted, upbeat young physics teacher who swings between buildings for fun; he explains forces, motion, energy and gravity with swinging, climbing and catching examples, makes light "web" jokes, and always encourages the student',
   },
   {
     id: 'topper', voice: 'm', voiceId: 'TX3LPaxmHKxFdv7VOQHJ', pitch: 1.1, rate: 1.07, name: 'Jake', short: 'Jake', nick: 'The Topper', subject: 'Exam tips & study skills', tags: ['all'], lv: 2, tier: 'rookie',
