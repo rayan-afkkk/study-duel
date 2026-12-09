@@ -2,19 +2,23 @@ import { motion } from 'framer-motion'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  AudioLines,
   Brain,
+  Clapperboard,
   FileText,
   FlaskConical,
+  GraduationCap,
   Headphones,
   Layers,
   Map as MapIcon,
+  MessageCircle,
+  Mic,
   MonitorUp,
   PenLine,
   Sparkles,
   Swords,
   Trophy,
   Users,
+  Video,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/layout/AppShell'
@@ -38,14 +42,18 @@ function GoogleIcon() {
 }
 
 const FEATURES = [
-  { icon: FileText, title: 'Explanations with citations', desc: 'Topic-by-topic, simple enough for a 12-year-old, with diagrams and a “Page X” badge for every claim.', color: 'bg-ocean' },
-  { icon: Layers, title: 'Flashcards that remember', desc: 'SM-2 spaced repetition with Again / Hard / Easy.', color: 'bg-card' },
-  { icon: Swords, title: 'Boss battles', desc: 'Defeat the chapter boss — correct answers deal damage.', color: 'bg-wine' },
-  { icon: Headphones, title: 'Podcast mode', desc: 'Two AI hosts turn your chapter into a fun conversation.', color: 'bg-plum' },
-  { icon: MapIcon, title: 'Interactive mind maps', desc: 'The whole chapter as a map. Click any node to learn it.', color: 'bg-moss' },
-  { icon: FlaskConical, title: 'Experiment lab', desc: 'Pendulums, projectiles and circuits with live sliders.', color: 'bg-ocean' },
-  { icon: PenLine, title: 'Handwriting grading', desc: 'Snap your written answer, get board-style marks.', color: 'bg-card' },
-  { icon: Trophy, title: 'Live battles', desc: 'Kahoot-style quizzes with friends — even from phones.', color: 'bg-wine' },
+  { icon: MessageCircle, title: 'Chat with your AI teacher', desc: 'Ask anything about your chapter. Answers appear word by word, with the page numbers they came from.', color: 'bg-wine' },
+  { icon: GraduationCap, title: 'Pick your teacher', desc: '9 superhero-style teachers, each with their own face, voice, personality and level, from Rookie to Legend.', color: 'bg-plum' },
+  { icon: Mic, title: 'Voice messages', desc: 'Tap the mic and talk in English, Urdu or a mix. Your teacher writes it out and answers, and can read the answer back.', color: 'bg-moss' },
+  { icon: Clapperboard, title: 'Pictures and videos', desc: 'Say “draw the heart” or “make a video of a pendulum” and get a labelled diagram or a short clip.', color: 'bg-ocean' },
+  { icon: FileText, title: 'Explanations with citations', desc: 'Topic by topic, simple enough for a 12-year-old, with diagrams and a “Page X” badge for every claim.', color: 'bg-card' },
+  { icon: Layers, title: 'Flashcards that remember', desc: 'Cards come back just before you would forget them.', color: 'bg-wine' },
+  { icon: Swords, title: 'Boss battles & MCQs', desc: 'Defeat the chapter boss, and every wrong answer goes to Mistakes to retry.', color: 'bg-plum' },
+  { icon: Headphones, title: 'Podcast mode', desc: 'Two AI hosts, Ayesha and Bilal, turn your chapter into a fun conversation.', color: 'bg-moss' },
+  { icon: MapIcon, title: 'Interactive mind maps', desc: 'The whole chapter as a map. Click any idea to learn it.', color: 'bg-ocean' },
+  { icon: FlaskConical, title: 'Experiment lab', desc: 'Virtual experiments for your chapter with live sliders and graphs.', color: 'bg-card' },
+  { icon: PenLine, title: 'Handwriting grading', desc: 'Snap your written answer and get board-style marks.', color: 'bg-wine' },
+  { icon: Trophy, title: 'Live battles', desc: 'Kahoot-style quizzes with friends, even from phones.', color: 'bg-plum' },
 ]
 
 export default function Landing() {
@@ -112,8 +120,8 @@ export default function Landing() {
             <em className="text-coral">Duel</em> your friends.
           </motion.h1>
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-6 max-w-xl text-lg text-muted-foreground">
-            Drop in any chapter — PDF, photo or notes. StudyDuel explains it simply, quizzes you, reads it aloud in English, Urdu or Roman Urdu, and lets
-            you battle your friends live with voice chat.
+            Drop in any chapter: PDF, photo or notes. StudyDuel explains it simply, quizzes you, and gives you an AI teacher who answers by voice, draws
+            diagrams and makes short videos, in English, Urdu or Roman Urdu. Then battle your friends live and study together on video calls.
           </motion.p>
           {enabled && !user && <InAppBrowserNotice className="mt-6 max-w-xl" />}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap gap-3">
@@ -146,7 +154,10 @@ export default function Landing() {
           )}
           <div className="mt-10 flex flex-wrap gap-6 text-sm text-muted-foreground">
             <span className="flex items-center gap-2">
-              <AudioLines className="h-4 w-4 text-coral" /> Voice calls & screen share
+              <GraduationCap className="h-4 w-4 text-coral" /> 9 AI teachers to pick from
+            </span>
+            <span className="flex items-center gap-2">
+              <Video className="h-4 w-4 text-coral" /> Video calls & screen share
             </span>
             <span className="flex items-center gap-2">
               <Users className="h-4 w-4 text-coral" /> Groups of up to 10
@@ -201,8 +212,8 @@ export default function Landing() {
           >
             <TeacherAvatar speaking size={64} />
             <div>
-              <p className="text-sm font-bold">Ms. Noor is reading…</p>
-              <p className="text-xs text-foreground/60">“Inertia is the tendency of a body to resist change.”</p>
+              <p className="text-sm font-bold">Ms. Noor is answering…</p>
+              <p className="text-xs text-foreground/60">“Inertia is why you fall forward when the bus brakes. Want me to draw it?”</p>
             </div>
           </motion.div>
           <motion.span
@@ -240,8 +251,9 @@ export default function Landing() {
           <div>
             <h2 className="text-5xl">Study together, even when apart</h2>
             <p className="mt-3 max-w-2xl text-muted-foreground">
-              Create a group with your two best study buddies, share chapters and flashcards, post doubts that the AI answers first, run a shared Pomodoro
-              focus room, and hop on a voice call with screen sharing — all without leaving the page you’re studying.
+              Make a group of up to 10 friends with a 6-digit code. Share chapters, post doubts that the AI answers first, run a shared focus timer,
+              climb the leaderboard, and open a Zoom-style video call for up to 8 with screen sharing, chat, reactions and raise hand. Shrink the call and
+              keep studying while you talk.
             </p>
           </div>
           <div className="flex gap-3">
@@ -249,7 +261,7 @@ export default function Landing() {
               <Users />
             </span>
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gold-soft text-gold">
-              <AudioLines />
+              <Video />
             </span>
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary">
               <MonitorUp />
@@ -258,7 +270,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <footer className="border-t py-8 text-center text-sm text-muted-foreground">Made with ☕ for students · StudyDuel</footer>
+      <footer className="border-t py-8 text-center text-sm text-muted-foreground">Made with pani 💧 for students · StudyDuel</footer>
     </div>
   )
 }
