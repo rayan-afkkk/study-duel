@@ -6,7 +6,7 @@ import { Skeleton } from './ui/skeleton'
 import { friendlyAiError } from '@/lib/aiClient'
 
 const DEFAULT_MESSAGES = [
-  'Brewing some chai for the AI…',
+  'Pouring some pani for the AI…',
   'Reading your chapter carefully…',
   'Sharpening pencils…',
   'Asking the smartest kid in class…',

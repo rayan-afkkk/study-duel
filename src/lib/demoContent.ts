@@ -385,7 +385,7 @@ export const DEMO_MINDMAP: MindmapData = {
 }
 
 export const DEMO_PODCAST: PodcastData = {
-  title: 'Why Your Chai Cup Doesn’t Fly Off the Table',
+  title: 'Why Your Pani Glass Doesn’t Fly Off the Table',
   lines: [
     { speaker: 'A', text: "Assalam-o-alaikum and welcome to StudyDuel Radio! I'm Ayesha, and today I have a confession: I fell over in the school bus this morning." },
     { speaker: 'B', text: "And I'm Bilal! Don't worry Ayesha, that wasn't clumsiness — that was physics. Specifically, Newton's first law." },
