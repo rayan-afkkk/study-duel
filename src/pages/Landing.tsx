@@ -32,7 +32,7 @@ import { TeacherFace } from '@/components/TeacherFace'
 import { InAppBrowserNotice } from '@/components/InAppBrowserNotice'
 import { tryLoadDemo, DEMO_ID } from '@/lib/demo'
 import { displayName, signInWithGoogle, useAuth } from '@/lib/firebase'
-import { getTeacher, TEACHERS, TIER_LABEL, type Tier } from '@/lib/teachers'
+import { getTeacher, levelText, TEACHERS, type Tier } from '@/lib/teachers'
 import { cn, shortName } from '@/lib/utils'
 
 function GoogleIcon() {
@@ -51,22 +51,23 @@ const TIER_STYLE: Record<Tier, string> = {
   pro: 'bg-emerald-700 text-white',
   expert: 'bg-violet-600 text-white',
   legend: 'bg-gradient-to-r from-amber-400 to-orange-500 text-black',
+  goat: 'bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500 text-black shadow-[0_0_18px_rgba(245,197,66,.55)]',
 }
 
 const STATS = [
   ['10', 'study tools per chapter'],
-  ['9', 'AI teachers to pick from'],
+  ['4', 'of our own teachers, as AI tutors'],
   ['3', 'languages, including Urdu'],
   ['10', 'friends per study group'],
   ['8', 'people on a video call'],
 ]
 
-const ANSWER = 'That’s inertia! Your body wants to keep moving forward, but the bus stops under you. Here’s a drawing:'
+const ANSWER = 'Think of RAM as your desk: fast, but cleared when you leave. ROM is the notice board: it keeps its message even with the power off. Here’s a drawing:'
 
 /** The hero picture: a phone running StudyDuel, with the teacher answering and drawing. */
 function PhoneMock() {
   const reduce = useReducedMotion()
-  const bruce = getTeacher('gamma')
+  const bruce = getTeacher('usama')
   const [n, setN] = useState(reduce ? ANSWER.length : 0)
   useEffect(() => {
     if (reduce) return
@@ -84,13 +85,13 @@ function PhoneMock() {
           <TeacherFace teacher={bruce} size={34} speaking={!done} />
         </span>
         <div className="min-w-0 leading-tight">
-          <p className="text-sm font-bold">Dr. Bruce</p>
+          <p className="text-sm font-bold">{bruce.short}</p>
           <p className="text-[11px] text-emerald-500">{done ? 'online' : 'typing…'}</p>
         </div>
       </div>
       <div className="space-y-2.5 px-3 py-3 text-[13px] leading-snug">
         <div className="ml-auto flex w-fit max-w-[85%] items-center gap-1.5 rounded-2xl rounded-br-md bg-coral px-3 py-2 text-white">
-          <Mic className="h-3.5 w-3.5 shrink-0" /> Why do I fall forward when the bus brakes?
+          <Mic className="h-3.5 w-3.5 shrink-0" /> What’s the difference between RAM and ROM?
         </div>
         <div className="max-w-[92%] rounded-2xl rounded-tl-md bg-secondary px-3 py-2">
           {ANSWER.slice(0, n)}
@@ -98,24 +99,16 @@ function PhoneMock() {
         </div>
         <motion.div initial={false} animate={{ opacity: done ? 1 : 0, y: done ? 0 : 8 }} className="rounded-2xl bg-white p-2">
           <svg viewBox="0 0 220 110" className="h-auto w-full">
-            <rect x="10" y="30" width="150" height="56" rx="10" fill="#f4b740" />
-            <rect x="22" y="40" width="30" height="20" rx="3" fill="#bfe3ff" />
-            <rect x="60" y="40" width="30" height="20" rx="3" fill="#bfe3ff" />
-            <rect x="98" y="40" width="30" height="20" rx="3" fill="#bfe3ff" />
-            <circle cx="45" cy="92" r="11" fill="#333" />
-            <circle cx="125" cy="92" r="11" fill="#333" />
-            <g transform="rotate(18 112 72)">
-              <circle cx="112" cy="46" r="6" fill="#e9b98f" />
-              <path d="M112 52v18" stroke="#2b3f66" strokeWidth="5" strokeLinecap="round" />
-            </g>
-            <path d="M165 50h40" stroke="#ef6a4e" strokeWidth="4" markerEnd="url(#ar)" />
-            <defs>
-              <marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
-                <path d="M0 0l8 4-8 4z" fill="#ef6a4e" />
-              </marker>
-            </defs>
-            <text x="164" y="36" fontSize="12" fontWeight="700" fill="#ef6a4e">inertia</text>
-            <text x="14" y="20" fontSize="12" fontWeight="700" fill="#555">Bus brakes!</text>
+            <rect x="8" y="14" width="96" height="84" rx="12" fill="#e8f3ff" />
+            <rect x="116" y="14" width="96" height="84" rx="12" fill="#fff4dc" />
+            <text x="56" y="34" textAnchor="middle" fontSize="14" fontWeight="800" fill="#1d5fa8">RAM</text>
+            <text x="164" y="34" textAnchor="middle" fontSize="14" fontWeight="800" fill="#a8741b">ROM</text>
+            <rect x="26" y="46" width="60" height="30" rx="4" fill="#9cc7f0" />
+            <path d="M30 76v12M82 76v12" stroke="#5a8fc4" strokeWidth="4" strokeLinecap="round" />
+            <rect x="136" y="44" width="56" height="34" rx="3" fill="#f4b740" />
+            <path d="M144 54h40M144 62h30M144 70h36" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+            <text x="56" y="94" textAnchor="middle" fontSize="10" fill="#1d5fa8">fast · temporary</text>
+            <text x="164" y="94" textAnchor="middle" fontSize="10" fill="#a8741b">kept with power off</text>
           </svg>
         </motion.div>
         <div className="flex flex-wrap gap-1.5">
@@ -127,7 +120,7 @@ function PhoneMock() {
         </div>
       </div>
       <div className="mx-3 mb-4 flex items-center gap-2 rounded-full border bg-background px-3 py-2 text-[11px] text-muted-foreground">
-        <Mic className="h-3.5 w-3.5 text-coral" /> Ask Dr. Bruce anything…
+        <Mic className="h-3.5 w-3.5 text-coral" /> Ask {bruce.short} anything…
       </div>
     </div>
   )
@@ -407,14 +400,14 @@ export default function Landing() {
             )}
             <div className="mt-8 flex items-center gap-3">
               <div className="flex -space-x-3">
-                {TEACHERS.slice(0, 5).map((t) => (
+                {TEACHERS.map((t) => (
                   <span key={t.id} className="overflow-hidden rounded-full ring-4 ring-background" style={{ background: t.bg }}>
                     <TeacherFace teacher={t} size={40} />
                   </span>
                 ))}
               </div>
               <p className="text-sm text-muted-foreground">
-                <b className="text-foreground">9 teachers</b>, each with their own voice
+                <b className="text-foreground">Our own teachers</b>, as AI tutors with their own voices
               </p>
             </div>
           </div>
@@ -471,19 +464,19 @@ export default function Landing() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="text-5xl md:text-6xl">Pick your teacher</h2>
-              <p className="mt-2 max-w-xl text-muted-foreground">Superhero-style tutors with their own face, voice and personality. Switch any time; the teaching is always real.</p>
+              <p className="mt-2 max-w-xl text-muted-foreground">Friendly AI versions of our school’s own teachers, each with their own face, voice and personality. Made by students, for fun. Switch any time.</p>
             </div>
-            <p className="text-sm text-muted-foreground">Swipe to meet them all →</p>
+            <p className="text-sm text-muted-foreground">Sir Usama is the GOAT 🐐</p>
           </div>
         </div>
-        <div className="no-scrollbar mt-8 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 md:scroll-px-10 md:px-10 xl:scroll-px-[max(2.5rem,calc((100vw_-_80rem)/2_+_2.5rem))] xl:px-[max(2.5rem,calc((100vw_-_80rem)/2_+_2.5rem))]">
+        <div className="mx-auto mt-8 grid max-w-7xl grid-cols-2 gap-4 px-5 md:px-10 lg:grid-cols-4">
           {TEACHERS.map((t) => (
-            <div key={t.id} className="surface w-52 shrink-0 snap-start p-3">
-              <div className="flex h-40 items-end justify-center overflow-hidden rounded-[1.25rem]" style={{ background: t.bg }}>
-                <TeacherFace teacher={t} size={150} className="rounded-none" />
+            <div key={t.id} className={cn('surface p-3', t.tier === 'goat' && 'border-amber-400/70 ring-2 ring-amber-400/40')}>
+              <div className="flex h-44 items-end justify-center overflow-hidden rounded-[1.25rem] sm:h-52" style={{ background: t.bg }}>
+                <TeacherFace teacher={t} size={190} className="rounded-none" />
               </div>
               <span className={cn('mt-3 inline-flex rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide', TIER_STYLE[t.tier])}>
-                {TIER_LABEL[t.tier]} · Lv {t.lv}
+                {levelText(t)}
               </span>
               <p className="mt-1.5 font-bold leading-tight">{t.name}</p>
               {t.nick && <p className="text-xs text-coral">“{t.nick}”</p>}

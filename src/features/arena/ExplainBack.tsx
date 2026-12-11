@@ -6,12 +6,13 @@ import type { ExplainBackData } from '@shared/schemas'
 import { generate, getCached } from '@/lib/aiClient'
 import { P } from '@/lib/params'
 import { useSettings } from '@/lib/settings'
+import { getTeacher } from '@/lib/teachers'
+import { TeacherFace } from '@/components/TeacherFace'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { MicButton } from '@/components/MicButton'
 import { ErrorCard, LoadingMessages } from '@/components/AsyncState'
-import { TeacherAvatar } from '@/components/TeacherAvatar'
 import { awardXp, recordAttempt } from '@/lib/progress'
 import { cn } from '@/lib/utils'
 
@@ -54,10 +55,12 @@ export function ExplainBack({ doc, initialTopic }: { doc: StudyDoc; initialTopic
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="surface space-y-4 p-6">
         <div className="flex items-center gap-4">
-          <TeacherAvatar speaking={busy} size={64} />
+          <span className="shrink-0 overflow-hidden rounded-full">
+            <TeacherFace teacher={getTeacher(s.teacher)} speaking={busy} size={64} />
+          </span>
           <div>
             <h3 className="text-3xl">Explain it back</h3>
-            <p className="text-sm text-muted-foreground">Teach it to Ms. Noor in your own words — she’ll check it like a teacher.</p>
+            <p className="text-sm text-muted-foreground">Teach it to {getTeacher(s.teacher).short} in your own words. They’ll check it like a teacher.</p>
           </div>
         </div>
         {topics.length > 0 ? (
@@ -95,7 +98,7 @@ export function ExplainBack({ doc, initialTopic }: { doc: StudyDoc; initialTopic
       <div>
         {busy && (
           <div className="surface p-6">
-            <LoadingMessages messages={['Ms. Noor is reading carefully…', 'Comparing with the chapter…', 'Finding what you nailed…']} />
+            <LoadingMessages messages={[`${getTeacher(s.teacher).short} is reading carefully…`, 'Comparing with the chapter…', 'Finding what you nailed…']} />
           </div>
         )}
         {error && <ErrorCard error={error} onRetry={check} />}

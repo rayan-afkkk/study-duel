@@ -88,7 +88,7 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
   const docId = page ? chapterId : routeDoc
   const tab = !page && docId ? params.get('tab') ?? 'explain' : undefined
   const teacher = getTeacher(s.teacher)
-  const askLabel = teacher.id === 'noor' ? 'Ask Noor' : `Ask ${teacher.short}`
+  const askLabel = `Ask ${teacher.short}`
   const key = chatKey(docId)
   const [docTitle, setDocTitle] = useState<string>()
   useEffect(() => {

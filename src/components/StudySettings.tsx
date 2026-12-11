@@ -11,7 +11,7 @@ function changeLanguage(language: Language) {
   setSettings({ language })
   toast.success(`Study language: ${LANG_NAME[language]}`, {
     description:
-      'Explanations, summaries, quizzes, the podcast and Ms. Noor now use this language (menus stay in English). The first time, each tab takes a moment to make its new version.',
+      'Explanations, summaries, quizzes, the podcast and your AI teacher now use this language (menus stay in English). The first time, each tab takes a moment to make its new version.',
     duration: 7000,
   })
 }
@@ -23,7 +23,7 @@ export function StudySettings({ compact = false, stacked = false }: { compact?: 
     <div className={compact ? (stacked ? 'grid gap-3' : 'grid gap-3 md:grid-cols-3') : 'space-y-6'}>
       <div>
         {!compact && <p className="section-label mb-1 flex items-center gap-2"><Languages className="h-3.5 w-3.5" /> Study language</p>}
-        {!compact && <p className="mb-3 text-xs text-muted-foreground">The language of your explanations, quizzes, podcast and Ms. Noor.</p>}
+        {!compact && <p className="mb-3 text-xs text-muted-foreground">The language of your explanations, quizzes, podcast and AI teacher.</p>}
         <Segmented
           size="sm"
           value={s.language}

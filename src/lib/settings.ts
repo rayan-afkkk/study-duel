@@ -26,7 +26,7 @@ const DEFAULTS: Settings = {
   speechRate: 1,
   localName: 'Student',
   palette: DEFAULT_PALETTE,
-  teacher: 'noor',
+  teacher: 'usama',
 }
 
 function load(): Settings {

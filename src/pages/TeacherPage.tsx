@@ -4,7 +4,7 @@ import { Check, GraduationCap, Repeat2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { db } from '@/lib/db'
 import { setSettings, useSettings } from '@/lib/settings'
-import { getTeacher, TEACHERS, TIER_LABEL, type Teacher, type Tier } from '@/lib/teachers'
+import { getTeacher, levelText, TEACHERS, TIER_LABEL, type Teacher, type Tier } from '@/lib/teachers'
 import { TeacherFace } from '@/components/TeacherFace'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -16,19 +16,18 @@ const TIER_STYLE: Record<Tier, string> = {
   pro: 'bg-emerald-700 text-white',
   expert: 'bg-violet-600 text-white',
   legend: 'bg-gradient-to-r from-amber-400 to-orange-500 text-black',
+  goat: 'bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500 text-black shadow-[0_0_18px_rgba(245,197,66,.55)]',
 }
-const TIER_RANGE: Record<Tier, string> = { rookie: '1–3', pro: '4–6', expert: '7–8', legend: '9–10' }
+const TIER_RANGE: Record<Tier, string> = { rookie: '1–3', pro: '4–6', expert: '7–8', legend: '9–10', goat: '∞' }
 const FILTERS = [
   { id: 'all', label: 'All' },
-  { id: 'science', label: 'Science' },
+  { id: 'computer', label: 'Computer' },
   { id: 'maths', label: 'Maths' },
   { id: 'english', label: 'English' },
-  { id: 'history', label: 'History' },
-  { id: 'computer', label: 'Computer' },
 ]
 
 export function LevelBadge({ t, className }: { t: Teacher; className?: string }) {
-  return <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide', TIER_STYLE[t.tier], className)}>{TIER_LABEL[t.tier]} · Lv {t.lv}</span>
+  return <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide', TIER_STYLE[t.tier], className)}>{levelText(t)}</span>
 }
 
 function Bars({ label, n }: { label: string; n: number }) {
@@ -140,12 +139,12 @@ export default function TeacherPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-4xl md:text-5xl">Choose your teacher</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Your teacher answers you in chat everywhere in the app. Switch any time.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Our school’s own teachers, as AI tutors. Your teacher answers you in chat everywhere in the app. Switch any time.</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {(['rookie', 'pro', 'expert', 'legend'] as Tier[]).map((tier) => (
+            {(['legend', 'goat'] as Tier[]).map((tier) => (
               <span key={tier} className={cn('rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase', TIER_STYLE[tier])}>
-                {TIER_LABEL[tier]} {TIER_RANGE[tier]}
+                {tier === 'goat' ? TIER_LABEL.goat : `${TIER_LABEL[tier]} ${TIER_RANGE[tier]}`}
               </span>
             ))}
           </div>
@@ -166,7 +165,7 @@ export default function TeacherPage() {
             <TeacherCard key={t.id} t={t} chosen={t.id === teacher.id} onChoose={() => choose(t)} />
           ))}
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">These teachers are original StudyDuel characters made for fun. Their qualifications are jokes; the teaching is real.</p>
+        <p className="mt-4 text-xs text-muted-foreground">These are friendly AI versions of our own school teachers, made by students for fun. The real teachers are even better; the teaching is real.</p>
       </section>
     </div>
   )
