@@ -130,7 +130,7 @@ export default function TeacherPage() {
       </div>
 
       {/* full chat */}
-      <div className="h-[calc(100dvh-260px)] min-h-[480px] lg:h-[calc(100dvh-150px)]" key={`${teacher.id}-${chapter}`}>
+      <div className="h-[calc(100dvh-260px)] min-h-[480px] lg:h-[calc(100dvh-150px)]" key={chapter}>
         <ChatBot page chapterId={chapter === 'general' ? undefined : chapter} />
       </div>
 

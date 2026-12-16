@@ -126,6 +126,12 @@ export interface ChatMsg {
   image?: string
   /** the teacher made a short video: what it shows (the video is saved in the videos table) */
   video?: string
+  /** which teacher wrote this answer (the chat can switch teacher by subject) */
+  teacherId?: string
+  /** a line from the app itself, e.g. "Sir Farhan took over for English" */
+  notice?: boolean
+  /** the subject the AI said the question was about */
+  subject?: string
   error?: boolean
   at: number
 }

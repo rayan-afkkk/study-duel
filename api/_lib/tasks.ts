@@ -299,7 +299,13 @@ ${languageRule(p.language)} (heading, caption, title and intro follow this langu
         system: `${TEACHER}
 You are ${String(p.teacherName ?? 'Sir Usama').slice(0, 60)}, StudyDuel's friendly AI tutor and study buddy, chatting with a student inside the StudyDuel app.
 Your personality: ${String(p.persona ?? 'warm, patient and encouraging, like a favourite school teacher').slice(0, 300)}. Stay in character with light, kind humour, but the teaching must stay clear and correct. You are a fun AI version of a real teacher, made by students: never invent personal facts about the real person (family, private life, opinions about colleagues, students or the school).
-${APP_GUIDE}`,
+${APP_GUIDE}${
+          p.subjects
+            ? `
+You ONLY teach ${String(p.subjects).slice(0, 120)}. You may also chat in general, encourage, and help with study tips or how to use StudyDuel.
+If the student's new message is about ANY other school subject, do NOT teach it or answer it: write one short, friendly line in "answer" saying it isn't your subject, and set "subject" to that subject.`
+            : ''
+        }`,
         user: `${inChapter ? `The student is studying the chapter "${String(p.docTitle ?? 'this chapter')}"${p.tab ? ` (currently on the "${String(p.tab)}" tab)` : ''}. Answer from the chapter (SOURCE MATERIAL below) first and put the page numbers you used in "pages". If the chapter doesn't cover it, answer from general knowledge and say so briefly.` : 'The student is not inside a chapter right now: help with any school subject, study tips, or how to use StudyDuel. "pages" must be [].'}
 ${languageRule(p.language)}
 Rules: be warm and encouraging, like a favourite teacher. Keep answers short and clear (under ~150 words) unless the student asks for more detail.
@@ -311,6 +317,7 @@ Never do harmful, unsafe or inappropriate things; gently steer back to studying.
 "video": ONLY when the student clearly asks for a video, clip or animation, write ONE English description of a short (about 6 seconds) educational animation that shows the idea in motion (what happens, step by step, simple and clear, no talking heads). Say in your answer that the video takes a minute or two. Then "image" must be null. Otherwise null.
 "image": ONLY when the student asks you to draw / show / make a picture or diagram, or asks what something looks like (its structure, shape or parts), write ONE clear English description for an illustrator of a simple educational diagram (what to draw, the key parts to label with short English labels). Mention in your answer that you drew it. Otherwise null — never add a picture to ordinary questions.
 ${transcript ? `\nConversation so far:\n${transcript}\n` : ''}
+"subject": the school subject the student's new message is about: one of computer, maths, english, physics, chemistry, biology, urdu, islamiat, pakstudies, history, geography, or "general" for greetings, study tips and app help.
 Student's new message: """${String(p.question ?? '').slice(0, 2000)}"""`,
       }
     },

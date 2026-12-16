@@ -220,6 +220,8 @@ export const ChatSchema = z.object({
   image: z.string().nullish(),
   /** only when the student asks for a video/animation: what the short clip should show, else null */
   video: z.string().nullish(),
+  /** the school subject the student's message is about (computer, maths, english, physics…), or "general" */
+  subject: z.string().nullish(),
 })
 
 export const PickSimulationSchema = z.object({ simulationId: str, reason: z.string().default('') })

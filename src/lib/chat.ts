@@ -42,7 +42,7 @@ export async function askNoor(opts: {
   docId?: string
   tab?: string
   signal?: AbortSignal
-  teacher?: { name: string; persona: string }
+  teacher?: { id: string; name: string; persona: string; subjects?: string }
   /** the answer so far, while the AI is still writing it */
   onText?: (text: string) => void
 }): Promise<ChatMsg> {
@@ -59,10 +59,10 @@ export async function askNoor(opts: {
     }
   }
   const history = opts.history
-    .filter((m) => !m.error)
+    .filter((m) => !m.error && !m.notice)
     .slice(-8)
     .map((m) => ({ role: m.role, text: m.text.slice(0, 1200) }))
-  const payload = { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language, teacherName: opts.teacher?.name, persona: opts.teacher?.persona }
+  const payload = { question: opts.question, history, context, docTitle, tab: opts.tab, language: s.language, teacherName: opts.teacher?.name, persona: opts.teacher?.persona, subjects: opts.teacher?.subjects }
   const res = await callAiStream('chat', payload, (t) => opts.onText?.(t), { signal: opts.signal })
   const d = fixPages(res.data, pageCount)
   return {
@@ -74,6 +74,8 @@ export async function askNoor(opts: {
     actions: cleanActions(d.actions, Boolean(context)),
     image: d.video ? undefined : d.image?.trim().slice(0, 700) || undefined,
     video: d.video?.trim().slice(0, 900) || undefined,
+    teacherId: opts.teacher?.id,
+    subject: d.subject?.trim().toLowerCase() || undefined,
     at: Date.now(),
   }
 }

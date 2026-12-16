@@ -5,13 +5,15 @@ import { ArrowRight, Loader2, MessageCircle, RefreshCw, Send, Sparkles, Square, 
 import type { ChatMsg } from '@/lib/db'
 import { db } from '@/lib/db'
 import { askNoor, chatKey, clearChat, loadChat, saveChat } from '@/lib/chat'
-import { useSettings } from '@/lib/settings'
+import { setSettings, useSettings } from '@/lib/settings'
 import { speakOnce, stopSpeaking, ttsSupported } from '@/lib/speech'
 import { cloudVoiceOn } from '@/lib/cloudVoice'
 import { TeacherFace } from '@/components/TeacherFace'
 import { ChatPicture } from './ChatPicture'
 import { ChatVideo } from './ChatVideo'
-import { getTeacher } from '@/lib/teachers'
+import { getTeacher, type Teacher } from '@/lib/teachers'
+import { coveredSubjects, detectSubject, SUBJECT_LABEL, SUBJECTS, subjectList, subjectsOf, teacherFor, teaches, type Subject } from '@/lib/subjects'
+import { toast } from 'sonner'
 import { MicButton } from '@/components/MicButton'
 import { PageBadge } from '@/components/DocViewer'
 import { Inline } from '@/components/RichText'
@@ -150,6 +152,25 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     }
   }, [open, speakingId])
 
+  /** The teacher who wrote a message (older messages: the current teacher). */
+  const teacherOf = (m: ChatMsg) => (m.teacherId ? getTeacher(m.teacherId) : teacher)
+
+  /** Hand the chat to the teacher of `subject`: pick them, tell the student, and note it in the conversation. */
+  const handOver = (to: Teacher, subject: Subject): ChatMsg => {
+    setSettings({ teacher: to.id })
+    toast(`${to.short} is taking over`, { description: `${SUBJECT_LABEL[subject]} is ${to.short}’s subject.` })
+    return { id: uid(), role: 'assistant', notice: true, teacherId: to.id, text: `${to.short} took over for ${SUBJECT_LABEL[subject]}`, at: Date.now() }
+  }
+  /** Nobody in the app teaches `subject`: a kind "not my subject" from the current teacher. */
+  const notMySubject = (t: Teacher, subject: Subject): ChatMsg => ({
+    id: uid(),
+    role: 'assistant',
+    teacherId: t.id,
+    subject,
+    at: Date.now(),
+    text: `Sorry, **${SUBJECT_LABEL[subject]}** isn’t my subject, and StudyDuel doesn’t have a ${SUBJECT_LABEL[subject]} teacher yet. Our teachers cover ${coveredSubjects()}. Ask me anything about ${subjectList(subjectsOf(t))}!`,
+  })
+
   /** `base` = the conversation to continue from (a retry passes the history without the failed turn). */
   const send = async (raw: string, base: ChatMsg[] = messages) => {
     const q = raw.trim()
@@ -164,24 +185,53 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     setPendingKey(sendKey)
     const ctrl = new AbortController()
     abortRef.current = ctrl
+    const show = (list: ChatMsg[]) => {
+      void saveChat(sendKey, list, docId)
+      if (keyRef.current === sendKey) setMessages(list)
+    }
+    let convo = next
     try {
       setStreamText('')
-      const reply = await askNoor({
-        question: userMsg.text,
-        history,
-        docId,
-        tab,
-        signal: ctrl.signal,
-        teacher,
-        onText: (t) => keyRef.current === sendKey && !ctrl.signal.aborted && setStreamText(t),
-      })
-      const after = [...next, reply]
+      let who = teacher
+      // 1) a quick word check: hand the question to the right teacher before asking anyone
+      const guess = detectSubject(userMsg.text)
+      if (guess && !teaches(who, guess)) {
+        const owner = teacherFor(guess)
+        if (!owner) return show([...convo, notMySubject(who, guess)])
+        convo = [...convo, handOver(owner, guess)]
+        show(convo)
+        who = owner
+      }
+      const ask = (t: Teacher) =>
+        askNoor({
+          question: userMsg.text,
+          history,
+          docId,
+          tab,
+          signal: ctrl.signal,
+          teacher: { id: t.id, name: t.name, persona: t.persona, subjects: subjectList(subjectsOf(t)) },
+          onText: (txt) => keyRef.current === sendKey && !ctrl.signal.aborted && setStreamText(txt),
+        })
+      let reply = await ask(who)
+      // 2) the AI's double-check: it says which subject the question was about
+      const said = reply.subject as Subject | undefined
+      if (said && (SUBJECTS as readonly string[]).includes(said) && !teaches(who, said)) {
+        const owner = teacherFor(said)
+        if (!owner) reply = notMySubject(who, said)
+        else if (owner.id !== who.id) {
+          convo = [...convo, handOver(owner, said)]
+          show(convo)
+          setStreamText('')
+          reply = await ask(owner)
+        }
+      }
+      const after = [...convo, reply]
       await saveChat(sendKey, after, docId)
       if (keyRef.current === sendKey) setMessages(after)
     } catch (e) {
       if (ctrl.signal.aborted) return
       const err: ChatMsg = { id: uid(), role: 'assistant', text: (e as Error).message || 'Something went wrong.', error: true, at: Date.now() }
-      if (keyRef.current === sendKey) setMessages([...next, err])
+      if (keyRef.current === sendKey) setMessages([...convo, err])
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null
       setStreamText('')
@@ -211,7 +261,8 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
     }
     setSpeakingId(m.id)
     const plain = m.text.replace(/\*\*/g, '').replace(/^\s*[-•*]\s+/gm, '')
-    await speakOnce(plain, s.language, 1, { gender: teacher.voice, voiceId: teacher.voiceId, pitch: teacher.pitch, rate: teacher.rate })
+    const t = teacherOf(m)
+    await speakOnce(plain, s.language, 1, { gender: t.voice, voiceId: t.voiceId, pitch: t.pitch, rate: t.rate })
     setSpeakingId((cur) => (cur === m.id ? null : cur))
   }
 
@@ -322,14 +373,23 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
               )}
 
               {messages.map((m) =>
-                m.role === 'user' ? (
+                m.notice ? (
+                  <div key={m.id} className="flex justify-center" data-chat-notice>
+                    <span className="flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1.5 text-xs font-semibold text-gold">
+                      <span className="overflow-hidden rounded-full">
+                        <TeacherFace teacher={teacherOf(m)} size={20} />
+                      </span>
+                      {m.text}
+                    </span>
+                  </div>
+                ) : m.role === 'user' ? (
                   <div key={m.id} className="flex justify-end" data-chat-msg="user">
                     <div className={cn('max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-coral px-4 py-2.5 text-[15px] text-white', urdu && 'urdu')}>{m.text}</div>
                   </div>
                 ) : (
                   <div key={m.id} className="flex gap-2" data-chat-msg={m.error ? 'error' : 'assistant'}>
                     <div className="mt-1 h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary">
-                      <TeacherFace teacher={teacher} speaking={speakingId === m.id} size={32} />
+                      <TeacherFace teacher={teacherOf(m)} speaking={speakingId === m.id} size={32} />
                     </div>
                     <div className="min-w-0 max-w-[88%] flex-1">
                       <div className={cn('rounded-3xl rounded-tl-md px-4 py-3', m.error ? 'border border-coral/40 bg-coral-soft/50' : 'bg-secondary')}>

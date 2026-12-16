@@ -216,6 +216,7 @@ The call UI is a floating, draggable, minimisable panel mounted at the app root,
 | 41 | **Voice messages**: the mic records a small WAV and the `transcribe` AI task writes it out (English, Urdu, Roman Urdu), then sends it. Works on every browser, iPhone included | `components/MicButton.tsx`, `lib/recorder.ts` |
 | 42 | **Teacher drawings in chat**: ask "draw…" / "show me a diagram…" and the teacher answers with a labelled picture (Gemini image model), saved on the device | `features/chat/ChatPicture.tsx`, `image` field of the `chat` task |
 | 43 | **Teacher videos in chat**: ask for a "video" / "animation" and the teacher makes a short clip with Veo 3.1 Lite or Gemini Omni (`/api/video`: start → check every 8 s → download in pieces). The job is saved on the device, so closing the chat or reloading doesn't lose it; finished videos are saved too | `api/video.ts`, `api/_lib/video.ts`, `lib/videos.ts`, `features/chat/ChatVideo.tsx` |
+| 44 | **Each teacher teaches only their subject**: a quick word check (and the AI's own check) spots the subject of every question and hands it to the right teacher with a notification; subjects no teacher covers get a polite "not my subject" | `lib/subjects.ts`, `send` in `features/chat/ChatBot.tsx`, `subject` field of the `chat` task |
 
 ## Project structure
 
