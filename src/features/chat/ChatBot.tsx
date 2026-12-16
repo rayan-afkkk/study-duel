@@ -12,7 +12,7 @@ import { TeacherFace } from '@/components/TeacherFace'
 import { ChatPicture } from './ChatPicture'
 import { ChatVideo } from './ChatVideo'
 import { getTeacher, type Teacher } from '@/lib/teachers'
-import { coveredSubjects, detectSubject, SUBJECT_LABEL, SUBJECTS, subjectList, subjectsOf, teacherFor, teaches, type Subject } from '@/lib/subjects'
+import { coveredSubjects, detectSubject, normalizeSubject, SUBJECT_LABEL, subjectList, subjectsOf, teacherFor, teaches, type Subject } from '@/lib/subjects'
 import { toast } from 'sonner'
 import { MicButton } from '@/components/MicButton'
 import { PageBadge } from '@/components/DocViewer'
@@ -214,8 +214,8 @@ export function ChatBot({ page = false, chapterId }: { page?: boolean; chapterId
         })
       let reply = await ask(who)
       // 2) the AI's double-check: it says which subject the question was about
-      const said = reply.subject as Subject | undefined
-      if (said && (SUBJECTS as readonly string[]).includes(said) && !teaches(who, said)) {
+      const said = normalizeSubject(reply.subject)
+      if (said && !teaches(who, said)) {
         const owner = teacherFor(said)
         if (!owner) reply = notMySubject(who, said)
         else if (owner.id !== who.id) {

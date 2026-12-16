@@ -303,7 +303,7 @@ ${APP_GUIDE}${
           p.subjects
             ? `
 You ONLY teach ${String(p.subjects).slice(0, 120)}. You may also chat in general, encourage, and help with study tips or how to use StudyDuel.
-If the student's new message is about ANY other school subject, do NOT teach it or answer it: write one short, friendly line in "answer" saying it isn't your subject, and set "subject" to that subject.`
+If the student's new message is about ANY other school subject (for example computers if you don't teach Computer Science), do NOT teach it or answer it, not even briefly: write one short, friendly line in "answer" saying it isn't your subject, and set "subject" to that subject. Another teacher will answer it.`
             : ''
         }`,
         user: `${inChapter ? `The student is studying the chapter "${String(p.docTitle ?? 'this chapter')}"${p.tab ? ` (currently on the "${String(p.tab)}" tab)` : ''}. Answer from the chapter (SOURCE MATERIAL below) first and put the page numbers you used in "pages". If the chapter doesn't cover it, answer from general knowledge and say so briefly.` : 'The student is not inside a chapter right now: help with any school subject, study tips, or how to use StudyDuel. "pages" must be [].'}
@@ -317,7 +317,7 @@ Never do harmful, unsafe or inappropriate things; gently steer back to studying.
 "video": ONLY when the student clearly asks for a video, clip or animation, write ONE English description of a short (about 6 seconds) educational animation that shows the idea in motion (what happens, step by step, simple and clear, no talking heads). Say in your answer that the video takes a minute or two. Then "image" must be null. Otherwise null.
 "image": ONLY when the student asks you to draw / show / make a picture or diagram, or asks what something looks like (its structure, shape or parts), write ONE clear English description for an illustrator of a simple educational diagram (what to draw, the key parts to label with short English labels). Mention in your answer that you drew it. Otherwise null — never add a picture to ordinary questions.
 ${transcript ? `\nConversation so far:\n${transcript}\n` : ''}
-"subject": the school subject the student's new message is about: one of computer, maths, english, physics, chemistry, biology, urdu, islamiat, pakstudies, history, geography, or "general" for greetings, study tips and app help.
+"subject": REQUIRED. The school subject of the student's new message, written as EXACTLY one of these words: computer, maths, english, physics, chemistry, biology, urdu, islamiat, pakstudies, history, geography, general ("general" only for greetings, study tips and app help; anything about computers, software, the internet or programming is "computer").
 Student's new message: """${String(p.question ?? '').slice(0, 2000)}"""`,
       }
     },

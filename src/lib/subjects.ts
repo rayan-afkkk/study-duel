@@ -24,7 +24,7 @@ export const SUBJECT_LABEL: Record<Subject, string> = {
 
 /** Words and phrases that clearly belong to one subject (lower case; matched as whole words). */
 const WORDS: Record<Subject, string[]> = {
-  computer: ['computer', 'computers', 'ram', 'rom', 'cpu', 'processor', 'hardware', 'software', 'operating system', 'programming', 'program', 'programs', 'code', 'coding', 'python', 'java', 'javascript', 'c++', 'html', 'css', 'algorithm', 'algorithms', 'flowchart', 'binary', 'byte', 'bytes', 'internet', 'network', 'networking', 'database', 'spreadsheet', 'excel', 'ms word', 'keyboard', 'mouse', 'monitor', 'hard disk', 'storage device', 'input device', 'output device', 'logic gate', 'logic gates', 'boolean', 'pseudocode', 'loop', 'variable in programming', 'compiler', 'website', 'email', 'cyber', 'motherboard', 'usb', 'pixel'],
+  computer: ['computer', 'computers', 'ram', 'rom', 'cpu', 'processor', 'hardware', 'software', 'operating system', 'programming', 'program', 'programs', 'code', 'coding', 'python', 'java', 'javascript', 'c++', 'html', 'css', 'algorithm', 'algorithms', 'flowchart', 'binary', 'byte', 'bytes', 'internet', 'network', 'networking', 'database', 'spreadsheet', 'excel', 'ms word', 'keyboard', 'mouse', 'monitor', 'hard disk', 'storage device', 'input device', 'output device', 'logic gate', 'logic gates', 'boolean', 'pseudocode', 'loop', 'variable in programming', 'compiler', 'website', 'email', 'cyber', 'motherboard', 'usb', 'pixel', 'os', 'operating systems', 'windows', 'linux', 'android', 'computer virus', 'antivirus', 'malware', 'ai', 'artificial intelligence', 'machine learning', 'robot', 'robotics', 'ict', 'information technology', 'chip', 'microprocessor', 'transistor', 'printer', 'scanner', 'router', 'wifi', 'wi-fi', 'bluetooth', 'cloud computing', 'system software', 'application software', 'computer generation', 'generations of computers', 'charles babbage', 'gpu', 'ssd', 'cache', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'number system', 'number systems', 'hexadecimal', 'octal', 'ascii', 'unicode', 'array', 'arrays', 'for loop', 'while loop', 'if statement', 'function in c', 'c language', 'c program', 'scratch programming', 'debugging', 'bug in code', 'data type', 'data types', 'firewall', 'encryption', 'server', 'browser', 'search engine', 'social media', 'digital', 'laptop', 'smartphone', 'touchscreen', 'file extension', 'byte code'],
   maths: ['maths', 'math', 'mathematics', 'algebra', 'equation', 'equations', 'quadratic', 'solve for', 'fraction', 'fractions', 'decimal', 'percentage', 'geometry', 'triangle', 'angle', 'angles', 'perimeter', 'area of', 'volume of', 'trigonometry', 'sin', 'cos', 'tan', 'calculus', 'derivative', 'differentiate', 'integral', 'integrate', 'matrix', 'matrices', 'probability', 'statistics', 'median', 'mode of', 'polynomial', 'polynomials', 'theorem', 'pythagoras', 'logarithm', 'ratio', 'proportion', 'square root', 'lcm', 'hcf', 'factorise', 'factorize', 'simplify', 'set theory', 'sets', 'arithmetic', 'multiply', 'multiplication', 'division', 'integer', 'integers'],
   english: ['english', 'grammar', 'tense', 'tenses', 'noun', 'nouns', 'pronoun', 'verb', 'verbs', 'adjective', 'adverb', 'preposition', 'conjunction', 'punctuation', 'essay', 'essays', 'letter writing', 'application writing', 'paragraph', 'poem', 'poetry', 'stanza', 'comprehension', 'synonym', 'synonyms', 'antonym', 'antonyms', 'vocabulary', 'spelling', 'idiom', 'idioms', 'active voice', 'passive voice', 'direct speech', 'indirect speech', 'narration', 'precis', 'summary writing', 'shakespeare', 'novel', 'figure of speech', 'metaphor', 'simile'],
   physics: ['physics', 'force', 'forces', 'motion', 'newton', "newton's", 'velocity', 'acceleration', 'momentum', 'inertia', 'friction', 'gravity', 'gravitational', 'kinetic energy', 'potential energy', 'work done', 'pressure', 'wave', 'waves', 'sound waves', 'reflection', 'refraction', 'lens', 'mirror', 'electricity', 'electric current', 'voltage', 'resistance', 'ohm', 'magnet', 'magnetism', 'thermodynamics', 'kinematics', 'projectile', 'pendulum', 'speed of light', 'nuclear', 'radioactivity', 'half-life'],
@@ -57,6 +57,31 @@ export function detectSubject(text: string): Subject | null {
     } else if (score > 0 && score === bestScore) tie = true
   }
   return bestScore > 0 && !tie ? best : null
+}
+
+/** Names the AI may use for a subject → our subject id. */
+const ALIASES: [RegExp, Subject][] = [
+  [/^(computer|computers|computer science|computing|cs|ict|it|information technology|programming|coding|computer studies)$/, 'computer'],
+  [/^(maths?|mathematics|algebra|geometry|arithmetic|statistics|calculus|trigonometry)$/, 'maths'],
+  [/^(english|english language|english literature|grammar|literature)$/, 'english'],
+  [/^(physics|physical science)$/, 'physics'],
+  [/^(chemistry)$/, 'chemistry'],
+  [/^(biology|bio|life science)$/, 'biology'],
+  [/^(urdu|urdu language|urdu literature)$/, 'urdu'],
+  [/^(islamiat|islamic studies|islamiyat|religion)$/, 'islamiat'],
+  [/^(pak ?studies|pakistan studies|pak study|social studies)$/, 'pakstudies'],
+  [/^(history)$/, 'history'],
+  [/^(geography)$/, 'geography'],
+]
+
+/** The subject the AI reported, in any wording ("Computer Science", "ICT", "Mathematics"…), or null for general/unknown. */
+export function normalizeSubject(raw: unknown): Subject | null {
+  if (typeof raw !== 'string') return null
+  const t = raw.toLowerCase().replace(/[^a-z\s-]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!t || t === 'general') return null
+  if ((SUBJECTS as readonly string[]).includes(t)) return t as Subject
+  for (const [re, s] of ALIASES) if (re.test(t)) return s
+  return detectSubject(t)
 }
 
 /** Subjects a teacher teaches. */
