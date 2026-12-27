@@ -3,6 +3,7 @@
  * injected separately so the runner can trim it to each provider's budget.
  */
 import type { AiRequest, AiTask, Difficulty, Language, StudyMode } from '../../shared/schemas.js'
+import { geminiEnabled } from './providers.js'
 
 type Payload = AiRequest['payload']
 
@@ -314,7 +315,11 @@ If the student asks you to quiz them, ask ONE question at a time and wait for th
 Never do harmful, unsafe or inappropriate things; gently steer back to studying.
 "suggestions": 2–3 very short follow-up questions the student might tap next (in the same language).
 "actions": at most 2 buttons when genuinely useful — {type:"tab", target: one of explain|pictures|summary|flashcards|mcqs|mindmap|podcast|experiments|paper|arena, label}${inChapter ? '' : ' (only inside a chapter, so use [] here)'} or {type:"page", target: one of /app|/plan|/mistakes|/groups|/profile, label}. Otherwise [].
-"video": ONLY when the student clearly asks for a video, clip or animation, write ONE English description of a short (about 6 seconds) educational animation that shows the idea in motion (what happens, step by step, simple and clear, no talking heads). Say in your answer that the video takes a minute or two. Then "image" must be null. Otherwise null.
+${
+  geminiEnabled()
+    ? '"video": ONLY when the student clearly asks for a video, clip or animation, write ONE English description of a short (about 6 seconds) educational animation that shows the idea in motion (what happens, step by step, simple and clear, no talking heads). Say in your answer that the video takes a minute or two. Then "image" must be null. Otherwise null.'
+    : '"video": always null. Videos are not available right now: if the student asks for a video or animation, say so kindly and draw a picture instead (fill "image").'
+}
 "image": ONLY when the student asks you to draw / show / make a picture or diagram, or asks what something looks like (its structure, shape or parts), write ONE clear English description for an illustrator of a simple educational diagram (what to draw, the key parts to label with short English labels). Mention in your answer that you drew it. Otherwise null — never add a picture to ordinary questions.
 ${transcript ? `\nConversation so far:\n${transcript}\n` : ''}
 "subject": REQUIRED. The school subject of the student's new message, written as EXACTLY one of these words: computer, maths, english, physics, chemistry, biology, urdu, islamiat, pakstudies, history, geography, general ("general" only for greetings, study tips and app help; anything about computers, software, the internet or programming is "computer").

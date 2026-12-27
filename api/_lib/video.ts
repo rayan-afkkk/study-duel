@@ -8,7 +8,7 @@
  * The finished video can be bigger than one serverless response allows, so the browser downloads it in pieces.
  * Needs a billing-enabled Gemini key (the free tier can't make videos). The key never leaves the server.
  */
-import { maskKey, splitKeys } from './providers.js'
+import { geminiEnabled, maskKey, splitKeys } from './providers.js'
 
 const API = 'https://generativelanguage.googleapis.com/v1beta'
 const DEFAULT_MODELS = ['veo-3.1-lite-generate-preview', 'gemini-omni-1.2-flash', 'gemini-omni-1.1-flash', 'veo-3.1-fast-generate-preview']
@@ -88,6 +88,7 @@ function startRequest(model: string, prompt: string) {
 export async function startVideo(body: unknown): Promise<R> {
   const prompt = typeof (body as { prompt?: unknown })?.prompt === 'string' ? (body as { prompt: string }).prompt.trim().slice(0, MAX_PROMPT) : ''
   if (!prompt) return fail(400, 'Missing "prompt".')
+  if (!geminiEnabled()) return fail(503, 'Videos are switched off on this website.')
   const list = keys()
   if (!list.length) return fail(503, 'No Gemini API key configured.')
   const attempts: string[] = []

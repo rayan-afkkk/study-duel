@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { SCHEMAS, TASKS, type AiRequest, type AiResponse, type AiTask } from '../../shared/schemas.js'
-import { getProviders, maskKey, ProviderError, type Provider, type ProviderRequest } from './providers.js'
+import { geminiEnabled, getProviders, groqTranscribe, maskKey, ProviderError, type Provider, type ProviderRequest } from './providers.js'
 import { TASK_SPECS } from './tasks.js'
 
 const MAX_CONTEXT_CHARS = 400_000
@@ -174,7 +174,30 @@ type Prepared =
       started: number
     }
 
+/** Without Gemini, a voice message goes to Groq's Whisper speech-to-text instead of a chat model. */
+async function transcribeWithoutGemini(body: unknown): Promise<{ status: number; body: AiResponse } | null> {
+  const req = body as Partial<AiRequest>
+  if (req?.task !== 'transcribe' || geminiEnabled()) return null
+  const audio = (req.payload?.images ?? [])[0]
+  if (!audio?.data) return { status: 400, body: { ok: false, task: 'transcribe', error: 'Bad request for transcribe: no audio' } }
+  const started = Date.now()
+  try {
+    const text = await groqTranscribe(audio, AbortSignal.timeout(30_000))
+    return { status: 200, body: { ok: true, task: 'transcribe', provider: 'groq', model: process.env.GROQ_TRANSCRIBE_MODEL || 'whisper-large-v3-turbo', data: { text }, ms: Date.now() - started } }
+  } catch (e) {
+    return { status: 502, body: { ok: false, task: 'transcribe', error: (e as Error).message } }
+  }
+}
+
+/** Gemini-only extras can't be offered while Gemini is off. */
+function finish(task: AiTask, data: unknown) {
+  if (task === 'chat' && !geminiEnabled() && data && typeof data === 'object') (data as { video?: unknown }).video = null
+  return data
+}
+
 export async function runAiRequest(body: unknown): Promise<{ status: number; body: AiResponse }> {
+  const voice = await transcribeWithoutGemini(body)
+  if (voice) return voice
   const prep = prepare(body)
   if ('error' in prep) return prep.error
   const { task, providers, build, schema, attempts, started } = prep
@@ -182,7 +205,7 @@ export async function runAiRequest(body: unknown): Promise<{ status: number; bod
     const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
     return {
       status: 200,
-      body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started },
+      body: { ok: true, task, provider: provider.name, model: provider.model, data: finish(task, data), ms: Date.now() - started },
     }
   } catch (e) {
     return { status: 502, body: { ok: false, task, error: (e as Error).message, attempts } }
@@ -253,7 +276,7 @@ export async function runAiStream(body: unknown, field: string, emit: (ev: Recor
         const v = validate(schema, text)
         if (v.ok) {
           console.log(`[ai] ✓ stream ${first.name} key ${maskKey(key)} in ${Date.now() - started}ms`)
-          return emit({ type: 'done', status: 200, body: { ok: true, task, provider: first.name, model: first.model, data: v.data, ms: Date.now() - started } })
+          return emit({ type: 'done', status: 200, body: { ok: true, task, provider: first.name, model: first.model, data: finish(task, v.data), ms: Date.now() - started } })
         }
         attempts.push({ provider: first.name, key: maskKey(key), error: `invalid data: ${v.error}`.slice(0, 200) })
         break
@@ -272,7 +295,7 @@ export async function runAiStream(body: unknown, field: string, emit: (ev: Recor
   if (shown) emit({ type: 'reset' })
   try {
     const { data, provider } = await callWithFallback(task, providers, build, (text) => validate(schema, text), attempts, started + TOTAL_BUDGET_MS)
-    emit({ type: 'done', status: 200, body: { ok: true, task, provider: provider.name, model: provider.model, data, ms: Date.now() - started } })
+    emit({ type: 'done', status: 200, body: { ok: true, task, provider: provider.name, model: provider.model, data: finish(task, data), ms: Date.now() - started } })
   } catch (e) {
     emit({ type: 'done', status: 502, body: { ok: false, task, error: (e as Error).message, attempts } })
   }
@@ -300,7 +323,7 @@ function prepare(body: unknown): Prepared {
           ok: false,
           task,
           error: spec.vision
-            ? 'No vision-capable AI provider configured (set GEMINI_API_KEYS).'
+            ? 'No AI that can read pictures is configured (set GROQ_API_KEYS, or GEMINI_API_KEYS with GEMINI_ENABLED=true).'
             : 'No AI provider configured. Add GEMINI_API_KEYS / GROQ_API_KEYS to your environment.',
         },
       },

@@ -46,6 +46,12 @@ export const splitKeys = (v?: string) =>
 export const maskKey = (k: string) => `…${k.slice(-4)}`
 
 /**
+ * Gemini is switched off unless GEMINI_ENABLED=true: the app then runs on Groq (text, pictures-to-text, voice)
+ * and the free picture fallbacks. Gemini-only extras (Gemini pictures, videos) are off too.
+ */
+export const geminiEnabled = () => /^(1|true|yes|on)$/i.test(String(process.env.GEMINI_ENABLED ?? '').trim())
+
+/**
  * Key-level problems (rate limit / quota / bad key) → try the next key.
  * Model-level problems (overloaded 503, model removed 404, server errors) → other keys won't help,
  * so move straight to the next model/provider.
@@ -194,43 +200,130 @@ function openAiCompatible(opts: {
   keys: string[]
   jsonMode: boolean
   contextBudget: number
+  /** the model can read images (sent as data: URLs) */
+  vision?: boolean
 }): Provider {
+  const base = opts.baseUrl.replace(/\/$/, '')
+  const body = (req: ProviderRequest, json: boolean, stream = false) => ({
+    model: opts.model,
+    temperature: req.temperature,
+    messages: [
+      { role: 'system', content: req.system },
+      {
+        role: 'user',
+        content:
+          opts.vision && req.images?.length
+            ? [{ type: 'text', text: req.user }, ...req.images.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } }))]
+            : req.user,
+      },
+    ],
+    ...(json ? { response_format: { type: 'json_object' } } : {}),
+    ...(stream ? { stream: true } : {}),
+  })
+  /** some models reject JSON mode (or JSON mode with images): ask again without it */
+  const jsonRejected = (e: unknown) => e instanceof ProviderError && e.status === 400 && /response_format|json/i.test(e.message)
   return {
     name: opts.name,
     model: opts.model,
     keys: opts.keys,
-    vision: false,
+    vision: !!opts.vision,
     contextBudget: opts.contextBudget,
     async call(key, req, signal) {
-      const data = await postJson(
-        `${opts.baseUrl.replace(/\/$/, '')}/chat/completions`,
-        { authorization: `Bearer ${key}` },
-        {
-          model: opts.model,
-          temperature: req.temperature,
-          messages: [
-            { role: 'system', content: req.system },
-            { role: 'user', content: req.user },
-          ],
-          ...(req.json && opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        },
-        signal,
-      )
+      const send = (json: boolean) => postJson(`${base}/chat/completions`, { authorization: `Bearer ${key}` }, body(req, json), signal)
+      const wantJson = req.json && opts.jsonMode
+      let data
+      try {
+        data = await send(wantJson)
+      } catch (e) {
+        if (!wantJson || !jsonRejected(e)) throw e
+        data = await send(false)
+      }
       const text: string | undefined = data?.choices?.[0]?.message?.content
       if (!text) throw new ProviderError(`${opts.name} returned no text`, 502, true)
       return text
     },
+    async stream(key, req, signal, onText) {
+      const open = (json: boolean) =>
+        fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+          body: JSON.stringify(body(req, json, true)),
+          signal,
+        })
+      const wantJson = req.json && opts.jsonMode
+      let res = await open(wantJson)
+      if (!res.ok && wantJson && res.status === 400) {
+        const why = await res.text().catch(() => '')
+        // JSON mode + streaming not allowed here: stream plain text (the prompt still asks for JSON only)
+        if (!/response_format|json/i.test(why)) throw classify(400, why)
+        res = await open(false)
+      }
+      if (!res.ok || !res.body) throw classify(res.status, await res.text().catch(() => ''))
+      let full = ''
+      let buf = ''
+      const decoder = new TextDecoder()
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        let nl: number
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim()
+          buf = buf.slice(nl + 1)
+          if (!line.startsWith('data:') || line === 'data: [DONE]') continue
+          try {
+            const piece: string = JSON.parse(line.slice(5))?.choices?.[0]?.delta?.content ?? ''
+            if (piece) {
+              full += piece
+              onText(piece)
+            }
+          } catch {
+            /* keep-alive or partial line */
+          }
+        }
+      }
+      if (!full) throw new ProviderError(`${opts.name} returned no text (stream)`, 502, true)
+      return full
+    },
   }
 }
 
+/** Voice messages without Gemini: Groq's Whisper speech-to-text. */
+export async function groqTranscribe(audio: AiImage, signal?: AbortSignal): Promise<string> {
+  const keys = splitKeys(process.env.GROQ_API_KEYS)
+  if (!keys.length) throw new ProviderError('No Groq key configured for voice messages (set GROQ_API_KEYS).', 503, false)
+  const bytes = Buffer.from(audio.data, 'base64')
+  const ext = audio.mimeType.includes('wav') ? 'wav' : audio.mimeType.includes('mp4') || audio.mimeType.includes('m4a') ? 'm4a' : audio.mimeType.includes('ogg') ? 'ogg' : 'webm'
+  let last: unknown
+  for (const key of keys) {
+    const form = new FormData()
+    form.append('file', new Blob([bytes], { type: audio.mimeType }), `voice.${ext}`)
+    form.append('model', process.env.GROQ_TRANSCRIBE_MODEL || 'whisper-large-v3-turbo')
+    form.append('response_format', 'json')
+    form.append('temperature', '0')
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form, signal })
+      const text = await res.text()
+      if (!res.ok) throw classify(res.status, text)
+      return String(JSON.parse(text)?.text ?? '').trim()
+    } catch (e) {
+      last = e
+      if (!(e instanceof ProviderError) || !e.retryable) break
+    }
+  }
+  throw last instanceof Error ? last : new Error('Voice transcription failed')
+}
+
 /**
- * Fallback chain, one entry per (provider, model): Gemini models → Groq models → optional extra
+ * Fallback chain, one entry per (provider, model): Gemini models (only when GEMINI_ENABLED=true) → Groq models →
+ * Groq vision models (photos) → optional extra
  * OpenAI-compatible provider (e.g. Cerebras). Each entry is tried with every key before moving on.
  */
 export function getProviders(): Provider[] {
   const list: Provider[] = [
     // "-latest" aliases always point at Google's current model, so they don't break when versions retire.
-    ...models('GEMINI_MODELS', 'GEMINI_MODEL', ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash']).map(gemini),
+    ...(geminiEnabled() ? models('GEMINI_MODELS', 'GEMINI_MODEL', ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash']).map(gemini) : []),
     ...models('GROQ_MODELS', 'GROQ_MODEL', ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile']).map((model) =>
       openAiCompatible({
         name: 'groq',
@@ -239,6 +332,18 @@ export function getProviders(): Provider[] {
         keys: splitKeys(process.env.GROQ_API_KEYS),
         jsonMode: true,
         contextBudget: 24_000,
+      }),
+    ),
+    // reading photos of book pages and handwriting, when Gemini is off
+    ...models('GROQ_VISION_MODELS', 'GROQ_VISION_MODEL', ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']).map((model) =>
+      openAiCompatible({
+        name: 'groq',
+        baseUrl: 'https://api.groq.com/openai/v1',
+        model,
+        keys: splitKeys(process.env.GROQ_API_KEYS),
+        jsonMode: true,
+        contextBudget: 24_000,
+        vision: true,
       }),
     ),
   ]

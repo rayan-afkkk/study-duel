@@ -8,7 +8,7 @@
  * falls back to a free keyless image service, so this endpoint failing is OK.
  */
 import type { ImageResponse } from '../../shared/schemas.js'
-import { maskKey, splitKeys } from './providers.js'
+import { geminiEnabled, maskKey, splitKeys } from './providers.js'
 
 const BUDGET_MS = 90_000
 const ATTEMPT_MS = 40_000
@@ -55,7 +55,7 @@ function cloudflareCreds(): Cred[] {
   return out.filter((c, i) => out.findIndex((x) => x.id === c.id) === i)
 }
 
-const geminiCreds = (): Cred[] => list('GEMINI_API_KEYS').map((k) => ({ id: `gm:${k}`, label: `gemini ${maskKey(k)}`, key: k }))
+const geminiCreds = (): Cred[] => (geminiEnabled() ? list('GEMINI_API_KEYS') : []).map((k) => ({ id: `gm:${k}`, label: `gemini ${maskKey(k)}`, key: k }))
 
 // ---------------------------------------------------------------- providers
 

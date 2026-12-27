@@ -112,7 +112,7 @@ function PhoneMock() {
           </svg>
         </motion.div>
         <div className="flex flex-wrap gap-1.5">
-          {['Quiz me on this', 'Make a video'].map((s) => (
+          {['Quiz me on this', 'Draw it for me'].map((s) => (
             <span key={s} className="rounded-full border bg-card px-2.5 py-1 text-[11px]">
               {s}
             </span>
@@ -379,8 +379,8 @@ export default function Landing() {
               <em className="text-coral">Duel</em> your friends.
             </motion.h1>
             <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-6 max-w-xl text-lg text-muted-foreground">
-              Drop in any chapter and StudyDuel turns it into simple explanations, quizzes and games, with an AI teacher who answers by voice, draws
-              diagrams and makes short videos. In English, Urdu or Roman Urdu.
+              Drop in any chapter and StudyDuel turns it into simple explanations, quizzes and games, with an AI teacher who answers by voice and draws
+              diagrams. In English, Urdu or Roman Urdu.
             </motion.p>
             {enabled && !user && <InAppBrowserNotice className="mt-6 max-w-xl" />}
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap gap-3">

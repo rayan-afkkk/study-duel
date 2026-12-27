@@ -29,7 +29,7 @@ const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '
 /** Turn server/provider errors into something a student understands. */
 export function friendlyAiError(raw: string): string {
   if (/No AI provider configured/i.test(raw)) return "AI isn't set up on this website yet (no API keys). The demo chapter still works offline."
-  if (/No vision-capable/i.test(raw)) return 'Reading photos needs the Gemini AI key, which isn’t set up yet.'
+  if (/No vision-capable|No AI that can read pictures/i.test(raw)) return 'Reading photos needs an AI key (Groq) that isn’t set up yet.'
   if (/All AI providers failed|out of time|overloaded|exhausted|quota|rate.?limit/i.test(raw))
     return 'The AI is very busy right now (too many students studying!). Please try again in a minute.'
   if (/invalid data|not valid JSON|invalid JSON/i.test(raw)) return 'The AI gave a jumbled answer. Please try again.'
@@ -76,7 +76,7 @@ async function callAiOnce<T extends AiTask>(task: T, payload: Record<string, unk
     throw new AiError(friendlyAiError(raw), undefined, res.status, res.status === 404 || res.status === 413, raw)
   }
   if (!json.ok) {
-    const permanent = res.status === 400 || res.status === 413 || /No AI provider configured|No vision-capable/i.test(json.error)
+    const permanent = res.status === 400 || res.status === 413 || /No AI provider configured|No vision-capable|No AI that can read pictures/i.test(json.error)
     throw new AiError(friendlyAiError(json.error), json.attempts, res.status, permanent, json.error)
   }
   return json
@@ -157,7 +157,7 @@ export async function callAiStream<T extends AiTask>(
           const body = ev.body
           if (body.ok) return body
           const status = ev.status ?? 502
-          const permanent = status === 400 || status === 413 || /No AI provider configured|No vision-capable/i.test(body.error)
+          const permanent = status === 400 || status === 413 || /No AI provider configured|No vision-capable|No AI that can read pictures/i.test(body.error)
           throw new AiError(friendlyAiError(body.error), body.attempts, status, permanent, body.error)
         }
       }

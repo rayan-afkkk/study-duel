@@ -53,6 +53,7 @@ All AI calls go through **one** endpoint, `POST /api/ai` with `{ task, payload }
 
 | Variable | What |
 | --- | --- |
+| `GEMINI_ENABLED` | **Gemini is OFF unless this is `true`.** While off, everything runs on Groq: text tasks and chat (with live typing), photos and handwriting via Groq's Llama 4 vision models (`GROQ_VISION_MODELS`), voice messages via Groq Whisper (`GROQ_TRANSCRIBE_MODEL`, default `whisper-large-v3-turbo`). Pictures use Cloudflare or the free browser fallback; teacher videos are switched off |
 | `GEMINI_API_KEYS` | Primary provider. Comma-separated keys from <https://aistudio.google.com/apikey>. Also used for **vision** (book-page OCR and handwriting grading). |
 | `GEMINI_MODELS` | Optional model fallback list, default `gemini-flash-latest,gemini-flash-lite-latest,gemini-3.5-flash` (the `-latest` aliases never retire) |
 | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKENS` | **Pictures** tab, second choice (after Gemini). Cloudflare Workers AI (FLUX.1 schnell, then SDXL Lightning), free 10,000 neurons/day per account. Create a token with the *Workers AI* permission. More accounts: `CLOUDFLARE_ACCOUNTS=acct:token,acct:token`. Optional `CLOUDFLARE_IMAGE_MODELS`. |
